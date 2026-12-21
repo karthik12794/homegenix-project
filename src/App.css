@@ -1,0 +1,69 @@
+
+/*
+  HOMEGENIX
+  Premium home services marketplace
+  Main application styles are imported through index.css.
+*/
+
+/* Keep App.css available for application-level overrides. */
+
+#root {
+  min-height: 100vh;
+  width: 100%;
+}
+
+/* Smooth page transitions */
+
+.app-page {
+  min-height: 100vh;
+  width: 100%;
+}
+
+/* Prevent horizontal overflow */
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* Consistent interactive transitions */
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Accessible keyboard focus */
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--gold, #d8ad55);
+  outline-offset: 3px;
+}
+
+/* Selection styling */
+
+::selection {
+  background: rgba(216, 173, 85, 0.3);
+  color: #ffffff;
+}
+
+/* Reduced motion accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

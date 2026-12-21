@@ -1,0 +1,609 @@
+
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap');
+
+/* =====================================================
+   HOMEGENIX - GLOBAL DESIGN SYSTEM
+   MIDNIGHT NAVY • ICE BLUE • ELECTRIC VIOLET
+===================================================== */
+
+:root {
+  font-family: 'DM Sans', sans-serif;
+
+  color: #f3f7ff;
+  background: #070b16;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  /* BACKGROUNDS */
+  --bg: #070b16;
+  --bg-soft: #0b1120;
+
+  /* SURFACES */
+  --surface: #101a2d;
+  --surface-2: #17243a;
+  --surface-3: #21314c;
+
+  /* PRIMARY ACCENTS */
+  --blue: #68adff;
+  --blue-light: #b9ddff;
+  --blue-dark: #347ed0;
+
+  /* VIOLET ACCENT */
+  --violet: #9278ff;
+  --violet-light: #c1b3ff;
+  --violet-dark: #6550d9;
+
+  /* TEXT */
+  --text: #f3f7ff;
+  --muted: #929fb5;
+  --muted-light: #bdc9dc;
+
+  /* BORDERS */
+  --border: rgba(190, 215, 255, 0.1);
+  --border-blue: rgba(104, 173, 255, 0.3);
+  --border-violet: rgba(146, 120, 255, 0.25);
+
+  /* STATUS COLORS */
+  --success: #35d6a0;
+  --danger: #ff647d;
+  --warning: #ffc66d;
+
+  /* RADII */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+
+  /* SHADOWS */
+  --shadow-soft: 0 12px 35px rgba(0, 0, 0, 0.25);
+  --shadow-card: 0 18px 50px rgba(0, 0, 0, 0.32);
+  --shadow-blue: 0 10px 35px rgba(73, 157, 255, 0.16);
+  --shadow-violet: 0 10px 35px rgba(146, 120, 255, 0.13);
+
+  --transition: 0.25s ease;
+}
+
+/* =====================================================
+   1. RESET
+===================================================== */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 90px;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+
+  color: var(--text);
+
+  background:
+    radial-gradient(
+      ellipse at 8% 0%,
+      rgba(65, 125, 220, 0.14),
+      transparent 42%
+    ),
+    radial-gradient(
+      ellipse at 92% 12%,
+      rgba(120, 91, 220, 0.1),
+      transparent 38%
+    ),
+    radial-gradient(
+      ellipse at 50% 100%,
+      rgba(38, 75, 130, 0.1),
+      transparent 45%
+    ),
+    var(--bg);
+
+  overflow-x: hidden;
+}
+
+body,
+button,
+input,
+textarea,
+select {
+  font-family: 'DM Sans', sans-serif;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+/* =====================================================
+   2. TYPOGRAPHY
+===================================================== */
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: 'Outfit', sans-serif;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+h1 {
+  letter-spacing: -1.5px;
+}
+
+h2 {
+  letter-spacing: -0.6px;
+}
+
+p {
+  line-height: 1.65;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.gold-text {
+  color: var(--blue-light);
+}
+
+.blue-text {
+  color: var(--blue-light);
+}
+
+.violet-text {
+  color: var(--violet-light);
+}
+
+.text-success {
+  color: var(--success);
+}
+
+.text-danger {
+  color: var(--danger);
+}
+
+/* =====================================================
+   3. COMMON PAGE LAYOUT
+===================================================== */
+
+.page-container {
+  width: min(1440px, 100%);
+  margin: 0 auto;
+  padding: 28px;
+}
+
+.standalone-page {
+  width: min(1200px, 100%);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 35px 28px 60px;
+}
+
+.page-heading {
+  margin: 25px 0 32px;
+}
+
+.page-heading .eyebrow,
+.eyebrow {
+  display: inline-block;
+  margin-bottom: 10px;
+
+  color: var(--blue-light);
+
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+}
+
+.page-heading h1 {
+  margin-bottom: 10px;
+  font-size: clamp(32px, 5vw, 46px);
+  font-weight: 800;
+}
+
+.page-heading p {
+  max-width: 650px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+
+  margin-bottom: 20px;
+
+  font-family: 'Outfit', sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.section-heading p {
+  margin-top: 5px;
+  color: var(--muted);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.dashboard-section {
+  margin-top: 32px;
+}
+
+/* =====================================================
+   4. BUTTON SYSTEM
+===================================================== */
+
+.primary-btn,
+.primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+
+  min-height: 44px;
+  padding: 12px 21px;
+
+  color: #071322;
+
+  background: linear-gradient(
+    135deg,
+    #c5e5ff,
+    #75baff 55%,
+    #5d9fff
+  );
+
+  border: 1px solid rgba(185, 221, 255, 0.45);
+  border-radius: 11px;
+
+  font-size: 14px;
+  font-weight: 800;
+
+  box-shadow: 0 5px 20px rgba(73, 157, 255, 0.16);
+
+  transition:
+    transform var(--transition),
+    box-shadow var(--transition),
+    filter var(--transition);
+}
+
+.primary-btn:hover,
+.primary-button:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+  box-shadow: var(--shadow-blue);
+}
+
+.primary-btn:active,
+.primary-button:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.secondary-btn,
+.secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+
+  min-height: 44px;
+  padding: 11px 19px;
+
+  color: var(--text);
+  background: var(--surface-2);
+
+  border: 1px solid var(--border);
+  border-radius: 11px;
+
+  font-size: 14px;
+  font-weight: 600;
+
+  transition: var(--transition);
+}
+
+.secondary-btn:hover,
+.secondary-button:hover {
+  color: var(--blue-light);
+  background: var(--surface-3);
+  border-color: var(--border-blue);
+  transform: translateY(-2px);
+}
+
+.danger-btn,
+.danger-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  min-height: 42px;
+  padding: 10px 17px;
+
+  color: #ff899b;
+  background: rgba(255, 100, 125, 0.08);
+
+  border: 1px solid rgba(255, 100, 125, 0.3);
+  border-radius: 10px;
+
+  font-size: 13px;
+  font-weight: 700;
+
+  transition: var(--transition);
+}
+
+.danger-btn:hover,
+.danger-button:hover {
+  background: rgba(255, 100, 125, 0.16);
+  border-color: rgba(255, 100, 125, 0.55);
+}
+
+/* =====================================================
+   5. BACK BUTTON
+===================================================== */
+
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+
+  padding: 10px 15px;
+
+  color: var(--muted-light);
+  background: rgba(255,255,255,0.035);
+
+  border: 1px solid var(--border);
+  border-radius: 10px;
+
+  font-size: 13px;
+  font-weight: 600;
+
+  transition: var(--transition);
+}
+
+.back-button:hover {
+  color: var(--blue-light);
+  background: rgba(73, 157, 255, 0.08);
+  border-color: var(--border-blue);
+  transform: translateX(-3px);
+}
+
+/* =====================================================
+   6. FORM FIELDS
+===================================================== */
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 17px;
+}
+
+.form-field label {
+  color: #d0dced;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.form-field input,
+.form-field textarea,
+.form-field select {
+  width: 100%;
+  min-height: 45px;
+  padding: 12px 14px;
+
+  color: var(--text);
+  background: #0b1425;
+
+  border: 1px solid var(--border);
+  border-radius: 10px;
+
+  outline: none;
+
+  transition:
+    border-color var(--transition),
+    box-shadow var(--transition);
+}
+
+.form-field textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.form-field input:focus,
+.form-field textarea:focus,
+.form-field select:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(104, 173, 255, 0.13);
+}
+
+.form-field select option {
+  color: var(--text);
+  background: var(--surface);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #71819b;
+}
+
+/* =====================================================
+   7. EMPTY STATES
+===================================================== */
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+
+  padding: 42px 25px;
+
+  color: var(--muted);
+  text-align: center;
+
+  background: linear-gradient(
+    145deg,
+    rgba(255,255,255,0.035),
+    rgba(255,255,255,0.012)
+  );
+
+  border: 1px dashed rgba(190, 215, 255, 0.15);
+  border-radius: var(--radius-lg);
+}
+
+.empty-state > svg {
+  color: var(--blue);
+  margin-bottom: 5px;
+}
+
+.empty-state h3 {
+  font-size: 19px;
+}
+
+.empty-state p {
+  max-width: 450px;
+  font-size: 13px;
+}
+
+/* =====================================================
+   8. COMMON CARDS
+===================================================== */
+
+.stat-card,
+.earning-item,
+.history-booking {
+  transition:
+    border-color var(--transition),
+    transform var(--transition),
+    box-shadow var(--transition);
+}
+
+.stat-card:hover,
+.earning-item:hover {
+  border-color: var(--border-blue);
+  box-shadow: var(--shadow-blue);
+}
+
+/* =====================================================
+   9. SCROLLBAR
+===================================================== */
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #080d19;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #344665;
+  border-radius: 20px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #6b9fdc;
+}
+
+/* =====================================================
+   10. ACCESSIBILITY
+===================================================== */
+
+:focus-visible {
+  outline: 2px solid var(--blue-light);
+  outline-offset: 3px;
+}
+
+::selection {
+  color: #071322;
+  background: var(--blue-light);
+}
+
+/* =====================================================
+   11. RESPONSIVE
+===================================================== */
+
+@media (max-width: 700px) {
+  .page-container {
+    padding: 18px 14px;
+  }
+
+  .standalone-page {
+    padding: 22px 15px 45px;
+  }
+
+  .page-heading {
+    margin: 22px 0 25px;
+  }
+
+  .page-heading h1 {
+    font-size: 32px;
+  }
+
+  .section-heading {
+    font-size: 21px;
+  }
+
+  .primary-btn,
+  .primary-button,
+  .secondary-btn,
+  .secondary-button {
+    max-width: 100%;
+  }
+}
+
+/* =====================================================
+   12. REDUCED MOTION
+===================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,177 @@
+[
+  {
+    "id": 1,
+    "category": "Booking",
+    "question": "How can I book a service?",
+    "answer": "Open the HOMEGENIX customer dashboard, choose a service, select a worker, enter your problem details and submit your booking.",
+    "keywords": ["book", "booking", "service", "request", "hire"]
+  },
+  {
+    "id": 2,
+    "category": "Booking",
+    "question": "How can I find an electrician?",
+    "answer": "Open the Electrician category in the customer dashboard. You can browse available electricians, check their profiles and select a worker.",
+    "keywords": ["electrician", "electrical", "electric", "wire"]
+  },
+  {
+    "id": 3,
+    "category": "Booking",
+    "question": "How can I find a plumber?",
+    "answer": "Open the Plumber category, browse the available workers and select a plumber for your home service.",
+    "keywords": ["plumber", "plumbing", "pipe", "water leak"]
+  },
+  {
+    "id": 4,
+    "category": "Booking",
+    "question": "Can I select a particular worker?",
+    "answer": "Yes. Browse the available worker profiles and select the professional you prefer before submitting your booking.",
+    "keywords": ["choose worker", "select worker", "particular worker", "professional"]
+  },
+  {
+    "id": 5,
+    "category": "Booking",
+    "question": "How can I check my booking status?",
+    "answer": "Open your customer dashboard or booking history to check the latest status of your booking.",
+    "keywords": ["booking status", "track", "status", "history"]
+  },
+  {
+    "id": 6,
+    "category": "Booking",
+    "question": "Can I cancel a booking?",
+    "answer": "Open your booking details and check whether the cancellation option is available for that booking.",
+    "keywords": ["cancel", "cancellation", "stop booking"]
+  },
+  {
+    "id": 7,
+    "category": "Booking",
+    "question": "What happens when a worker accepts my request?",
+    "answer": "When a worker accepts your request, your booking status changes to Accepted. You can follow the booking progress from your dashboard.",
+    "keywords": ["accept", "accepted", "worker accepts", "request"]
+  },
+  {
+    "id": 8,
+    "category": "Booking",
+    "question": "What if no worker accepts my booking?",
+    "answer": "If no worker accepts your request, you can consider increasing the offered amount or adding a tip before sending the request again, if those options are available.",
+    "keywords": ["no worker", "nobody accepts", "increase amount", "tip"]
+  },
+  {
+    "id": 9,
+    "category": "Booking",
+    "question": "Can I add a tip?",
+    "answer": "You can add a tip while creating a booking if the tip option is available.",
+    "keywords": ["tip", "extra amount", "worker tip"]
+  },
+  {
+    "id": 10,
+    "category": "Worker",
+    "question": "How can I become a HOMEGENIX worker?",
+    "answer": "Sign in to HOMEGENIX, choose Continue as Worker and complete your worker profile with your professional details.",
+    "keywords": ["become worker", "register worker", "join", "professional"]
+  },
+  {
+    "id": 11,
+    "category": "Worker",
+    "question": "How can I receive job requests?",
+    "answer": "Complete your worker profile and enable your availability in the worker dashboard to receive suitable job requests.",
+    "keywords": ["receive jobs", "job requests", "available", "availability"]
+  },
+  {
+    "id": 12,
+    "category": "Worker",
+    "question": "How can I accept a job?",
+    "answer": "Open the incoming requests section in your worker dashboard and select Accept on a request you want to take.",
+    "keywords": ["accept job", "incoming request", "take job"]
+  },
+  {
+    "id": 13,
+    "category": "Worker",
+    "question": "How can I reject a job?",
+    "answer": "Open the incoming request in your worker dashboard and use the Reject option if you do not want to accept it.",
+    "keywords": ["reject", "decline", "not accept"]
+  },
+  {
+    "id": 14,
+    "category": "Worker",
+    "question": "How can I change my availability?",
+    "answer": "Use the availability control in your worker dashboard to indicate whether you are available to receive new requests.",
+    "keywords": ["availability", "available", "unavailable", "online", "offline"]
+  },
+  {
+    "id": 15,
+    "category": "Worker",
+    "question": "Where can I see my earnings?",
+    "answer": "Open the Earnings section in your worker dashboard to view the earnings information available in your account.",
+    "keywords": ["earnings", "income", "money", "payment received"]
+  },
+  {
+    "id": 16,
+    "category": "Profile",
+    "question": "How can I update my profile?",
+    "answer": "Open My Profile from your dashboard to view and update the profile information available to you.",
+    "keywords": ["profile", "edit profile", "update details", "personal details"]
+  },
+  {
+    "id": 17,
+    "category": "Profile",
+    "question": "How can I change my name?",
+    "answer": "Open your profile and check the available profile editing options to update your name.",
+    "keywords": ["change name", "edit name", "username", "full name"]
+  },
+  {
+    "id": 18,
+    "category": "Services",
+    "question": "What services are available on HOMEGENIX?",
+    "answer": "HOMEGENIX can showcase services such as electricians, plumbers, carpenters, AC repair professionals, painters, cleaners, pest control professionals and appliance repair workers.",
+    "keywords": ["services", "available services", "categories", "home repair"]
+  },
+  {
+    "id": 19,
+    "category": "Services",
+    "question": "How can I find nearby workers?",
+    "answer": "Use the location or distance filter in the customer dashboard to narrow down the workers displayed.",
+    "keywords": ["nearby", "near me", "distance", "location", "workers"]
+  },
+  {
+    "id": 20,
+    "category": "Reviews",
+    "question": "Can I rate a worker?",
+    "answer": "If the review option is available after your booking, open the completed booking and submit your rating and feedback.",
+    "keywords": ["rating", "review", "feedback", "stars"]
+  },
+  {
+    "id": 21,
+    "category": "Support",
+    "question": "How can I contact support?",
+    "answer": "Use the support or contact option available in the HOMEGENIX dashboard to get help with your issue.",
+    "keywords": ["support", "help", "contact", "complaint"]
+  },
+  {
+    "id": 22,
+    "category": "Account",
+    "question": "Can I use HOMEGENIX as both a customer and a worker?",
+    "answer": "Yes. The mode selection page lets you choose whether to continue as a customer or as a worker.",
+    "keywords": ["both", "customer and worker", "switch mode", "change mode"]
+  },
+  {
+    "id": 23,
+    "category": "Account",
+    "question": "How can I switch between customer and worker mode?",
+    "answer": "Use the Switch Mode option in your dashboard to return to the mode selection page.",
+    "keywords": ["switch mode", "change role", "customer mode", "worker mode"]
+  },
+  {
+    "id": 24,
+    "category": "Account",
+    "question": "How can I sign out?",
+    "answer": "Use the logout or sign-out option in your account interface, if available.",
+    "keywords": ["logout", "log out", "sign out", "exit account"]
+  },
+  {
+    "id": 25,
+    "category": "General",
+    "question": "What is HOMEGENIX?",
+    "answer": "HOMEGENIX is a home-services marketplace concept that helps customers discover home-service professionals and allows workers to receive service requests.",
+    "keywords": ["homegenix", "about", "what is this", "platform"]
+  }
+]

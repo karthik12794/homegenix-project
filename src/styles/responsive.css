@@ -1,0 +1,470 @@
+
+/* =====================================================
+   HOMEGENIX - COMPLETE RESPONSIVE DESIGN
+===================================================== */
+
+/* =====================================================
+   1. LARGE TABLETS AND SMALL LAPTOPS
+===================================================== */
+
+@media (max-width: 1100px) {
+
+  .dashboard-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .services-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .workers-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-content {
+    padding: 25px;
+  }
+
+  .earnings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-title {
+    font-size: 28px;
+  }
+
+  .page-container {
+    padding: 24px;
+  }
+}
+
+/* =====================================================
+   2. TABLETS
+===================================================== */
+
+@media (max-width: 850px) {
+
+  .sidebar {
+    width: 230px;
+  }
+
+  .dashboard-content {
+    margin-left: 230px;
+    padding: 22px;
+  }
+
+  .services-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workers-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .earnings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .dashboard-title {
+    font-size: 26px;
+  }
+
+  .profile-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .standalone-page {
+    padding: 25px;
+  }
+}
+
+/* =====================================================
+   3. MOBILE AND SMALL TABLETS
+===================================================== */
+
+@media (max-width: 650px) {
+
+  /* Navbar */
+
+  .navbar {
+    height: 68px;
+    padding: 0 13px;
+  }
+
+  .navbar-brand {
+    font-size: 18px;
+  }
+
+  .navbar-actions {
+    gap: 7px;
+  }
+
+  .navbar-icon-btn {
+    width: 37px;
+    height: 37px;
+  }
+
+  .navbar-user {
+    padding: 4px;
+  }
+
+  .navbar-user span {
+    display: none;
+  }
+
+  /* Sidebar */
+
+  .sidebar {
+    position: fixed;
+
+    top: 68px;
+    left: 0;
+    bottom: 0;
+
+    width: min(280px, 85vw);
+
+    transform: translateX(-105%);
+
+    transition: transform 0.3s ease;
+
+    box-shadow: 15px 0 40px rgba(0,0,0,0.4);
+
+    z-index: 70;
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+  }
+
+  /* Dashboard */
+
+  .dashboard-content {
+    margin-left: 0;
+    padding: 20px 14px;
+  }
+
+  .dashboard-header {
+    align-items: flex-start;
+    flex-direction: column;
+
+    gap: 13px;
+    margin-bottom: 24px;
+  }
+
+  .dashboard-title {
+    font-size: 24px;
+  }
+
+  .dashboard-subtitle {
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+  }
+
+  .stat-card {
+    padding: 15px;
+    border-radius: 13px;
+  }
+
+  .stat-card-value {
+    font-size: 23px;
+  }
+
+  .stat-card-label {
+    font-size: 11px;
+  }
+
+  .stat-card-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  /* Services */
+
+  .services-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+  }
+
+  .service-card {
+    min-height: 130px;
+    padding: 15px;
+  }
+
+  .service-name {
+    font-size: 13px;
+  }
+
+  .service-description {
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  /* Workers */
+
+  .workers-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .worker-card {
+    padding: 17px;
+  }
+
+  /* Earnings */
+
+  .earnings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .earnings-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .earning-item {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Profiles */
+
+  .profile-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-section {
+    padding: 18px;
+  }
+
+  .profile-photo {
+    width: 85px;
+    height: 85px;
+  }
+
+  /* Bookings */
+
+  .booking-card {
+    padding: 15px;
+  }
+
+  .booking-card-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .booking-card-details {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .history-details {
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  /* Sections */
+
+  .section-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .filter-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .filter-row > * {
+    width: 100%;
+  }
+
+  .content-section {
+    margin-top: 25px;
+  }
+
+  /* Standalone pages */
+
+  .standalone-page {
+    padding: 18px 14px;
+  }
+
+  .page-heading {
+    margin: 25px 0;
+  }
+
+  .page-heading h1 {
+    font-size: 29px;
+  }
+
+  .page-heading p {
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .back-button {
+    font-size: 12px;
+  }
+
+  /* Explore workers */
+
+  .explore-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .search-box {
+    width: 100%;
+  }
+
+  .location-filter {
+    width: 100%;
+  }
+
+  .location-filter select {
+    width: 100%;
+  }
+
+  /* Modals */
+
+  .modal-overlay {
+    padding: 9px;
+  }
+
+  .modal-container {
+    width: 100%;
+    max-height: 94vh;
+    padding: 19px;
+    border-radius: 17px;
+  }
+
+  .modal-title {
+    font-size: 20px;
+  }
+
+  /* Mode selection */
+
+  .mode-selection {
+    padding: 22px 14px;
+  }
+
+  .mode-selection-options {
+    grid-template-columns: 1fr;
+    gap: 15px;
+    margin-top: 26px;
+  }
+
+  .mode-option {
+    padding: 26px 19px;
+  }
+
+  /* Notifications */
+
+  .notification-panel {
+    top: 76px;
+    right: 9px;
+    width: calc(100vw - 18px);
+  }
+
+  /* Tables */
+
+  .table-scroll {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .data-table {
+    min-width: 550px;
+  }
+
+  /* Empty states */
+
+  .empty-state {
+    padding: 25px 16px;
+  }
+
+  .empty-state h3 {
+    font-size: 17px;
+  }
+
+  .empty-state p {
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  /* Intro */
+
+  .hg-intro-controls {
+    right: 10px;
+    bottom: 12px;
+    gap: 7px;
+  }
+}
+
+/* =====================================================
+   4. VERY SMALL PHONES
+===================================================== */
+
+@media (max-width: 380px) {
+
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .services-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-content {
+    padding: 16px 11px;
+  }
+
+  .navbar-brand {
+    font-size: 16px;
+  }
+
+  .navbar-actions {
+    gap: 5px;
+  }
+
+  .dashboard-title {
+    font-size: 22px;
+  }
+
+  .standalone-page {
+    padding: 15px 11px;
+  }
+
+  .mode-selection-title {
+    font-size: 29px;
+  }
+}
+
+/* =====================================================
+   5. ACCESSIBILITY
+===================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
