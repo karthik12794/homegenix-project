@@ -1,4 +1,4 @@
-console.log("HOMEGENIX EXPLORE FILE IS LOADING");
+
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -22,12 +22,9 @@ import LocationFilter from "../components/LocationFilter";
 import { useApp } from "../context/AppContext";
 
 export default function ExploreWorkers() {
-  console.log("HOMEGENIX: ExploreWorkers component rendered");
-  console.log("HOMEGENIX: ExploreWorkers component loaded");
-
   const navigate = useNavigate();
 
-  const { user, addBooking, addNotification } = useApp();
+  const { user, createDirectBooking } = useApp();
 
   const [search, setSearch] = useState("");
   const [distance, setDistance] = useState("all");
@@ -40,12 +37,10 @@ export default function ExploreWorkers() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   // =====================================================
-  // FETCH ALL REGISTERED WORKERS FROM SUPABASE
+  // FETCH REGISTERED WORKERS FROM SUPABASE
   // =====================================================
 
   useEffect(() => {
-    console.log("HOMEGENIX: Worker fetching useEffect started");
-
     let cancelled = false;
 
     const fetchDatabaseWorkers = async () => {
@@ -58,39 +53,20 @@ export default function ExploreWorkers() {
           error: authError,
         } = await supabase.auth.getUser();
 
-        if (authError) {
-          throw authError;
-        }
-
-        console.log(
-          "HOMEGENIX: Authenticated user:",
-          authenticatedUser?.id
-        );
+        if (authError) throw authError;
 
         if (!authenticatedUser) {
-          throw new Error(
-            "No authenticated Supabase user found. Please log in again."
-          );
+          throw new Error("Please log in again to explore workers.");
         }
 
-        // Fetch every registered worker profile.
-        // Do not filter by the current user's ID.
         const { data, error } = await supabase
           .from("worker_profiles")
           .select("*")
           .order("created_at", { ascending: false });
 
-        if (error) {
-          throw error;
-        }
+        if (error) throw error;
 
         if (cancelled) return;
-
-        console.log("HOMEGENIX: Raw Supabase profiles:", data);
-        console.log(
-          "HOMEGENIX: Supabase profile count:",
-          data?.length || 0
-        );
 
         const formattedWorkers = (data || []).map((profile) => ({
           id: profile.id,
@@ -116,7 +92,6 @@ export default function ExploreWorkers() {
           rating: Number(profile.rating) || 0,
           completedJobs: Number(profile.completed_jobs) || 0,
 
-          // Database profiles do not yet have calculated distances.
           distance: 0,
 
           storageSource: "supabase",
@@ -124,19 +99,6 @@ export default function ExploreWorkers() {
 
         setDatabaseWorkers(formattedWorkers);
         setLastUpdated(new Date());
-
-        console.log(
-          "HOMEGENIX: Formatted database workers:",
-          formattedWorkers
-        );
-
-        console.log(
-          "HOMEGENIX: Ramu profile:",
-          formattedWorkers.find(
-            (worker) =>
-              String(worker.name).trim().toLowerCase() === "ramu"
-          )
-        );
       } catch (error) {
         console.error(
           "HOMEGENIX: Worker profile fetch failed:",
@@ -164,13 +126,12 @@ export default function ExploreWorkers() {
   }, [user?.id, refreshKey]);
 
   // =====================================================
-  // COMBINE DEMO WORKERS AND SUPABASE WORKERS
+  // COMBINE DEMO AND REGISTERED WORKERS
   // =====================================================
 
   const allWorkers = useMemo(() => {
     const uniqueWorkers = new Map();
 
-    // Add demo workers first.
     demoWorkers.forEach((worker) => {
       const identity = worker.userId
         ? `user-${worker.userId}`
@@ -179,9 +140,6 @@ export default function ExploreWorkers() {
       uniqueWorkers.set(identity, worker);
     });
 
-    // Add database profiles.
-    // A registered profile replaces a demo entry only
-    // when both belong to the same user.
     databaseWorkers.forEach((worker) => {
       const identity = worker.userId
         ? `user-${worker.userId}`
@@ -194,7 +152,7 @@ export default function ExploreWorkers() {
   }, [databaseWorkers]);
 
   // =====================================================
-  // FILTER AVAILABLE WORKERS
+  // FILTER WORKERS
   // =====================================================
 
   const filteredWorkers = useMemo(() => {
@@ -218,12 +176,10 @@ export default function ExploreWorkers() {
         distance === "all" ||
         Number(worker.distance || 0) <= Number(distance);
 
-      const isAvailable = worker.available !== false;
-
       return (
         matchesSearch &&
         matchesDistance &&
-        isAvailable
+        worker.available !== false
       );
     });
   }, [allWorkers, search, distance]);
@@ -237,64 +193,118 @@ export default function ExploreWorkers() {
   };
 
   // =====================================================
-  // CREATE BROADCAST BOOKING
+  // DIRECT BOOKING - SELECTED WORKER ONLY
   // =====================================================
 
-  const submitBooking = (data) => {
-    if (!selectedWorker) return;
+  const submitBooking = async (data) => {
+    try {
+      if (!selectedWorker) {
+        return {
+          success: false,
+          message: "Please select a worker first.",
+        };
+      }
 
-    const selectedProfession = String(
-      selectedWorker.profession || ""
-    )
-      .trim()
-      .toLowerCase();
+      // Demo profiles are showcase profiles only.
+      if (
+        selectedWorker.storageSource !== "supabase" ||
+        !selectedWorker.id ||
+        !selectedWorker.userId
+      ) {
+        return {
+          success: false,
+          message:
+            "This is a demo profile. Please select a registered professional to book.",
+        };
+      }
 
-    const matchingWorkers = allWorkers.filter((worker) => {
-      const profession = String(worker.profession || "")
-        .trim()
-        .toLowerCase();
+      if (typeof createDirectBooking !== "function") {
+        return {
+          success: false,
+          message:
+            "The direct booking function is unavailable. Please check AppContext.jsx.",
+        };
+      }
 
-      return (
-        worker.available !== false &&
-        profession === selectedProfession
+      // Prevent customers from booking their own worker profile.
+      if (selectedWorker.userId === user?.id) {
+        return {
+          success: false,
+          message: "You cannot book your own worker profile.",
+        };
+      }
+
+      // Recheck the selected worker directly in Supabase.
+      const { data: workerProfile, error: workerError } =
+        await supabase
+          .from("worker_profiles")
+          .select("id, user_id, name, profession, available")
+          .eq("id", selectedWorker.id)
+          .eq("user_id", selectedWorker.userId)
+          .maybeSingle();
+
+      if (workerError) throw workerError;
+
+      if (!workerProfile) {
+        return {
+          success: false,
+          message:
+            "This worker profile is no longer available. Please refresh the page.",
+        };
+      }
+
+      if (workerProfile.available === false) {
+        return {
+          success: false,
+          message:
+            "This worker is currently unavailable. Please select another worker.",
+        };
+      }
+
+      // Only this selected worker receives the request.
+      const result = await createDirectBooking({
+        ...data,
+
+        service:
+          workerProfile.profession ||
+          selectedWorker.profession,
+
+        workerId: workerProfile.user_id,
+        workerProfileId: workerProfile.id,
+
+        worker: {
+          name:
+            workerProfile.name ||
+            selectedWorker.name,
+          profession:
+            workerProfile.profession ||
+            selectedWorker.profession,
+        },
+      });
+
+      if (!result?.success) {
+        return {
+          success: false,
+          message:
+            result?.message ||
+            "Unable to submit your booking. Please try again.",
+        };
+      }
+
+      return result;
+    } catch (error) {
+      console.error(
+        "HOMEGENIX: Direct booking failed:",
+        error
       );
-    });
 
-    if (matchingWorkers.length === 0) return;
-
-    const bookingData = {
-      ...data,
-
-      service: selectedWorker.profession,
-
-      customer: user?.name || "Customer",
-      userId: user?.id || null,
-
-      worker: null,
-      workerId: null,
-
-      status: "REQUESTED",
-
-      amount: Number(data.amount || 0),
-      tip: Number(data.tip || 0),
-
-      lastRejectedBy: null,
-
-      notifiedWorkerIds: matchingWorkers.map(
-        (worker) => worker.id
-      ),
-
-      createdAt: new Date().toISOString(),
-    };
-
-    addBooking(bookingData);
-
-    addNotification(
-      "Booking request submitted",
-      `Your ${selectedWorker.profession} request has been sent to ${matchingWorkers.length} matching available professionals. The first professional to accept gets the job.`
-    );
-
-    setSelectedWorker(null);
+      return {
+        success: false,
+        message:
+          error?.message ||
+          "Something went wrong while submitting your booking.",
+      };
+    }
   };
 
   // =====================================================
@@ -439,9 +449,9 @@ export default function ExploreWorkers() {
         <SlidersHorizontal size={22} />
 
         <p>
-          Booking requests are shared with all available
-          professionals matching the selected service.
-          The first professional to accept receives the job.
+          Your booking request is sent directly to the
+          professional you select. Other professionals
+          cannot see your request.
         </p>
       </div>
 
@@ -486,7 +496,15 @@ export default function ExploreWorkers() {
               >
                 <WorkerCard
                   worker={worker}
-                  onBook={() => setSelectedWorker(worker)}
+                  onBook={() => {
+                    if (
+                      worker.storageSource === "supabase" &&
+                      worker.userId &&
+                      worker.id
+                    ) {
+                      setSelectedWorker(worker);
+                    }
+                  }}
                 />
               </motion.div>
             ))}

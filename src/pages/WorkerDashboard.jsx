@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { useApp } from "../context/AppContext";
+import { supabase } from "../lib/supabase";
 
 import Navbar from "../components/Navbar";
 import Sidebar from "../components/Sidebar";
@@ -27,6 +28,7 @@ const ACTIVE_STATUSES = [
   "ARRIVED",
   "AUTHORIZATION_REQUESTED",
   "VERIFIED",
+  "SERVICE_STARTED",
   "IN_PROGRESS",
 ];
 
@@ -63,61 +65,49 @@ export default function WorkerDashboard() {
 
   const profession = workerProfile.profession?.trim() || "";
 
-  const workerId =
-    workerProfile.id ||
-    user?.id ||
-    user?.username ||
-    user?.email;
+  // IMPORTANT:
+  // workerProfile.id is the worker_profiles table row ID.
+  // workerProfile.userId is the authenticated Supabase user ID.
+  // Bookings are assigned using the authenticated user ID.
+  const workerId = workerProfile.userId || user?.id || null;
 
   const available = workerProfile.available !== false;
 
+  // =====================================================
   // BOOKING OWNERSHIP
+  // Only bookings assigned to this authenticated worker.
+  // No profession-based or name-based matching.
+  // =====================================================
+
   const belongsToWorker = (booking) => {
     return (
-      (booking.workerId &&
-        String(booking.workerId) === String(workerId)) ||
-      (!booking.workerId &&
-        (typeof booking.worker === "string"
-          ? booking.worker === workerName
-          : booking.worker?.name === workerName))
+      Boolean(workerId) &&
+      Boolean(booking.workerId) &&
+      String(booking.workerId) === String(workerId)
     );
   };
 
+  // =====================================================
   // INCOMING REQUESTS
+  // Only the specifically selected worker receives them.
+  // =====================================================
+
   const incomingRequests = useMemo(() => {
     if (!hasWorkerProfile || !workerId) return [];
 
     return bookings.filter((booking) => {
-      const isRequested = booking.status === "REQUESTED";
-
-      const assignedToAnotherWorker =
-        booking.workerId &&
-        String(booking.workerId) !== String(workerId);
-
-      const rejectedByThisWorker =
-        String(booking.lastRejectedBy) === String(workerId) ||
-        booking.lastRejectedBy === workerName;
-
-      const matchesProfession =
-        String(booking.service || "").trim().toLowerCase() ===
-        profession.trim().toLowerCase();
-
       return (
-        isRequested &&
-        !assignedToAnotherWorker &&
-        !rejectedByThisWorker &&
-        matchesProfession
+        booking.status === "REQUESTED" &&
+        Boolean(booking.workerId) &&
+        String(booking.workerId) === String(workerId)
       );
     });
-  }, [
-    bookings,
-    workerId,
-    workerName,
-    profession,
-    hasWorkerProfile,
-  ]);
+  }, [bookings, workerId, hasWorkerProfile]);
 
+  // =====================================================
   // ACTIVE JOBS
+  // =====================================================
+
   const activeJobs = useMemo(() => {
     return bookings.filter(
       (booking) =>
@@ -126,7 +116,10 @@ export default function WorkerDashboard() {
     );
   }, [bookings, workerId, workerName]);
 
+  // =====================================================
   // COMPLETED JOBS
+  // =====================================================
+
   const completedJobs = useMemo(() => {
     return bookings.filter(
       (booking) =>
@@ -135,7 +128,10 @@ export default function WorkerDashboard() {
     );
   }, [bookings, workerId, workerName]);
 
+  // =====================================================
   // TOTAL EARNINGS INCLUDING TIPS
+  // =====================================================
+
   const earnings = completedJobs.reduce(
     (total, booking) =>
       total +
@@ -144,8 +140,12 @@ export default function WorkerDashboard() {
     0
   );
 
+  // =====================================================
   // ACCEPT REQUEST
-  const acceptRequest = (booking) => {
+  // Secure Supabase RPC handles the actual database update.
+  // =====================================================
+
+  const acceptRequest = async (booking) => {
     if (!hasWorkerProfile) {
       setActionMessage("Please complete your worker profile first.");
       return;
@@ -159,63 +159,129 @@ export default function WorkerDashboard() {
     }
 
     if (!workerId) {
-      setActionMessage("Worker ID is missing. Update your profile.");
+      setActionMessage("Worker ID is missing. Please update your profile.");
       return;
     }
 
     const latestBooking = bookings.find(
-      (item) => item.id === booking.id
+      (item) => String(item.id) === String(booking.id)
     );
 
     if (
       !latestBooking ||
       latestBooking.status !== "REQUESTED" ||
-      latestBooking.workerId
+      String(latestBooking.workerId) !== String(workerId)
     ) {
       setActionMessage("This request is no longer available.");
       return;
     }
 
-    acceptBooking(booking.id, {
-      id: workerId,
-      name: workerName,
-      profession,
-    });
+    try {
+      const { error } = await supabase.rpc(
+        "homegenix_accept_booking",
+        {
+          p_booking_id: booking.id,
+        }
+      );
 
-    setActionMessage(
-      "Acceptance submitted. Check your Active Jobs section."
-    );
+      if (error) throw error;
+
+      // Update the local UI after Supabase confirms success.
+      // The database remains the source of truth.
+      if (typeof acceptBooking === "function") {
+        acceptBooking(booking.id, {
+          id: workerId,
+          name: workerName,
+          profession,
+        });
+      } else if (typeof updateBooking === "function") {
+        updateBooking(booking.id, {
+          status: "ACCEPTED",
+          workerId,
+          worker: {
+            id: workerId,
+            name: workerName,
+            profession,
+          },
+          acceptedAt: new Date().toISOString(),
+        });
+      }
+
+      setActionMessage(
+        "Booking accepted successfully. The customer will be notified."
+      );
+    } catch (error) {
+      console.error("HOMEGENIX: Booking acceptance failed:", error);
+
+      setActionMessage(
+        error.message || "Unable to accept this booking. Please try again."
+      );
+    }
   };
 
+  // =====================================================
   // REJECT REQUEST
-  const rejectRequest = (booking) => {
+  // Secure Supabase RPC handles the actual database update.
+  // =====================================================
+
+  const rejectRequest = async (booking) => {
+    if (!workerId) {
+      setActionMessage("Worker ID is missing. Please update your profile.");
+      return;
+    }
+
     const latestBooking = bookings.find(
-      (item) => item.id === booking.id
+      (item) => String(item.id) === String(booking.id)
     );
 
     if (
       !latestBooking ||
       latestBooking.status !== "REQUESTED" ||
-      latestBooking.workerId
+      String(latestBooking.workerId) !== String(workerId)
     ) {
       setActionMessage("This request is no longer available.");
       return;
     }
 
-    updateBooking(booking.id, {
-      lastRejectedBy: workerId || workerName,
-    });
+    try {
+      const { error } = await supabase.rpc(
+        "homegenix_reject_booking",
+        {
+          p_booking_id: booking.id,
+        }
+      );
 
-    setActionMessage("You rejected this request.");
+      if (error) throw error;
+
+      if (typeof updateBooking === "function") {
+        updateBooking(booking.id, {
+          status: "REJECTED",
+        });
+      }
+
+      setActionMessage("You rejected this booking request.");
+    } catch (error) {
+      console.error("HOMEGENIX: Booking rejection failed:", error);
+
+      setActionMessage(
+        error.message || "Unable to reject this booking. Please try again."
+      );
+    }
   };
 
+  // =====================================================
   // SWITCH MODE
+  // =====================================================
+
   const switchMode = () => {
     setMode(null);
     navigate("/mode-selection");
   };
 
+  // =====================================================
   // LOGOUT
+  // =====================================================
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -946,7 +1012,7 @@ export default function WorkerDashboard() {
           <div className="section-heading">
             <div>
               <h2>Incoming Requests</h2>
-              <p>Review customer requests matching your profession.</p>
+              <p>Review booking requests sent directly to your account.</p>
             </div>
           </div>
 

@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ArrowUpRight,
   Clock3,
+  ShieldCheck,
 } from "lucide-react";
 
 import { useApp } from "../context/AppContext";
@@ -21,13 +22,22 @@ export default function WorkerCard({ worker, onBook }) {
 
   const [imageFailed, setImageFailed] = useState(false);
 
+  // Only real registered Supabase workers can receive bookings.
+  const isRegisteredWorker =
+    worker.storageSource === "supabase" &&
+    Boolean(worker.userId) &&
+    Boolean(worker.id);
+
+  const canBook =
+    isRegisteredWorker &&
+    worker.available === true;
+
   const initials = (worker.name || "HG")
     .split(" ")
     .slice(0, 2)
     .map((part) => part.charAt(0).toUpperCase())
     .join("");
 
-  // Supports commonly used worker photo property names.
   const photoUrl =
     worker.photo ||
     worker.image ||
@@ -37,6 +47,12 @@ export default function WorkerCard({ worker, onBook }) {
     "";
 
   const showPhoto = Boolean(photoUrl) && !imageFailed;
+
+  const bookingButtonText = !isRegisteredWorker
+    ? "Demo Profile"
+    : worker.available
+      ? "Book Now"
+      : "Currently Unavailable";
 
   return (
     <motion.article
@@ -53,6 +69,7 @@ export default function WorkerCard({ worker, onBook }) {
           }`}
         >
           <span className="hg-worker-status-dot" />
+
           {worker.available ? "Available" : "Unavailable"}
         </span>
 
@@ -64,7 +81,9 @@ export default function WorkerCard({ worker, onBook }) {
           whileTap={{ scale: 0.8 }}
           onClick={() => toggleFavourite(worker.id)}
           aria-label={
-            favourite ? "Remove from favourites" : "Add to favourites"
+            favourite
+              ? "Remove from favourites"
+              : "Add to favourites"
           }
         >
           <Heart
@@ -100,9 +119,7 @@ export default function WorkerCard({ worker, onBook }) {
             />
           )}
 
-          {!showPhoto && (
-            <span>{initials}</span>
-          )}
+          {!showPhoto && <span>{initials}</span>}
 
           <span className="hg-worker-avatar-check">
             <CheckCircle2 size={15} />
@@ -127,44 +144,69 @@ export default function WorkerCard({ worker, onBook }) {
       </div>
 
       <p className="hg-worker-description">
-        {worker.description || "Reliable home service professional."}
+        {worker.description ||
+          "Reliable home service professional."}
       </p>
 
       <div className="hg-worker-details">
         <div>
           <BriefcaseBusiness size={16} />
-          <span>{worker.experience} years experience</span>
+          <span>
+            {worker.experience || 0} years experience
+          </span>
         </div>
 
         <div>
           <MapPin size={16} />
-          <span>{worker.distance} km away</span>
+          <span>{worker.distance ?? "—"} km away</span>
         </div>
       </div>
 
       <div className="hg-worker-location">
         <MapPin size={13} />
         {worker.location || "Nearby"}
-        <span className="hg-worker-location-separator">·</span>
+
+        <span className="hg-worker-location-separator">
+          ·
+        </span>
+
         <Clock3 size={13} />
+
         {worker.available
           ? "Ready for requests"
           : "Not accepting requests"}
       </div>
 
+      {!isRegisteredWorker && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "6px",
+            marginTop: "10px",
+            fontSize: "12px",
+            color: "#8b9bb5",
+          }}
+        >
+          <ShieldCheck size={14} />
+          <span>Showcase profile · Booking unavailable</span>
+        </div>
+      )}
+
       <motion.button
         type="button"
         className="hg-worker-book-button"
-        disabled={!worker.available}
-        whileHover={worker.available ? { scale: 1.02 } : {}}
-        whileTap={worker.available ? { scale: 0.97 } : {}}
-        onClick={() => onBook?.(worker)}
+        disabled={!canBook}
+        whileHover={canBook ? { scale: 1.02 } : {}}
+        whileTap={canBook ? { scale: 0.97 } : {}}
+        onClick={() => {
+          if (!canBook) return;
+          onBook?.(worker);
+        }}
       >
-        <span>
-          {worker.available ? "Book Now" : "Currently Unavailable"}
-        </span>
+        <span>{bookingButtonText}</span>
 
-        {worker.available && <ArrowUpRight size={18} />}
+        {canBook && <ArrowUpRight size={18} />}
       </motion.button>
     </motion.article>
   );

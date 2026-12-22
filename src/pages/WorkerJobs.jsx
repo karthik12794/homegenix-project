@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 
@@ -31,13 +31,14 @@ import {
 import { useApp } from "../context/AppContext";
 import BookingCard from "../components/BookingCard";
 import WorkerSupportModal from "../components/WorkerSupportModal";
+import QRCodeModal from "../components/QRCodeModal";
 
 const ACTIVE_STATUSES = [
   "ACCEPTED",
   "ARRIVED",
   "AUTHORIZATION_REQUESTED",
   "VERIFIED",
-  "IN_PROGRESS",
+  "SERVICE_STARTED",
 ];
 
 const COMPLETED_STATUSES = ["COMPLETED", "CLOSED"];
@@ -60,7 +61,7 @@ const getStatusStep = (status) => {
     "ARRIVED",
     "AUTHORIZATION_REQUESTED",
     "VERIFIED",
-    "IN_PROGRESS",
+    "SERVICE_STARTED",
     "COMPLETED",
   ];
 
@@ -76,11 +77,16 @@ export default function WorkerJobs() {
     acceptBooking,
     updateBooking,
     addNotification,
+    completeService,
   } = useApp();
 
   const [activeTab, setActiveTab] = useState("requests");
   const [message, setMessage] = useState("");
   const [showWorkerSupport, setShowWorkerSupport] = useState(false);
+
+  // Payment modal state
+  const [paymentBooking, setPaymentBooking] = useState(null);
+  const [paymentLoading, setPaymentLoading] = useState(false);
 
   const workerProfile = user?.workerProfile || {};
 
@@ -97,32 +103,55 @@ export default function WorkerJobs() {
 
   const profession = workerProfile.profession?.trim() || "";
 
+  // Supabase bookings store the authenticated user's UUID in worker_id.
+  // Always prefer the worker profile's linked authentication ID.
   const workerId =
-    workerProfile.id ||
+    workerProfile.userId ||
     user?.id ||
     user?.username ||
     user?.email;
 
+  // This is the separate UUID of the worker_profiles row.
+  const workerProfileId =
+    workerProfile.id ||
+    workerProfile.workerProfileId;
+
   const available = workerProfile.available !== false;
 
-  const belongsToWorker = (booking) => {
-    return (
-      (booking.workerId &&
-        String(booking.workerId) === String(workerId)) ||
-      (!booking.workerId &&
-        (typeof booking.worker === "string"
+  // Match bookings using either the authentication ID or profile ID.
+  const belongsToWorker = useCallback(
+    (booking) => {
+      const matchesWorkerAuthId =
+        Boolean(booking.workerId && workerId) &&
+        String(booking.workerId) === String(workerId);
+
+      const matchesWorkerProfileId =
+        Boolean(booking.workerProfileId && workerProfileId) &&
+        String(booking.workerProfileId) === String(workerProfileId);
+
+      if (booking.workerId || booking.workerProfileId) {
+        return matchesWorkerAuthId || matchesWorkerProfileId;
+      }
+
+      // Fallback for older bookings without stored worker IDs.
+      return (
+        typeof booking.worker === "string"
           ? booking.worker === workerName
-          : booking.worker?.name === workerName))
-    );
-  };
+          : booking.worker?.name === workerName
+      );
+    },
+    [workerId, workerProfileId, workerName]
+  );
 
   const incoming = useMemo(() => {
     if (!hasWorkerProfile || !workerId) return [];
 
     return bookings.filter((booking) => {
+      const hasAssignedWorker =
+        Boolean(booking.workerId || booking.workerProfileId);
+
       const assignedToAnotherWorker =
-        booking.workerId &&
-        String(booking.workerId) !== String(workerId);
+        hasAssignedWorker && !belongsToWorker(booking);
 
       const rejectedByThisWorker =
         booking.lastRejectedBy === workerId ||
@@ -146,12 +175,14 @@ export default function WorkerJobs() {
     workerId,
     workerName,
     hasWorkerProfile,
+    belongsToWorker,
   ]);
 
   const myJobs = useMemo(() => {
     if (!hasWorkerProfile) return [];
+
     return bookings.filter(belongsToWorker);
-  }, [bookings, workerId, workerName, hasWorkerProfile]);
+  }, [bookings, hasWorkerProfile, belongsToWorker]);
 
   const activeJobs = myJobs.filter((booking) =>
     ACTIVE_STATUSES.includes(booking.status)
@@ -276,7 +307,7 @@ export default function WorkerJobs() {
     if (booking.status !== "VERIFIED") return;
 
     updateBooking(booking.id, {
-      status: "IN_PROGRESS",
+      status: "SERVICE_STARTED",
       startedAt: new Date().toISOString(),
     });
 
@@ -289,23 +320,53 @@ export default function WorkerJobs() {
     showMessage("Service started successfully.");
   };
 
+  // Open the QR payment modal.
+  // Do not complete the booking at this stage.
   const markCompleted = (booking) => {
-    if (booking.status !== "IN_PROGRESS") return;
+    if (booking.status !== "SERVICE_STARTED") return;
 
-    updateBooking(booking.id, {
-      status: "COMPLETED",
-      completedAt: new Date().toISOString(),
-    });
+    setPaymentBooking(booking);
+  };
 
-    addNotification(
-      "Work marked completed",
-      `${workerName} marked your ${booking.service} booking as completed. Please confirm the work.`,
-      "user"
-    );
+  // Complete the booking only after the worker confirms payment.
+  const handlePaymentDone = async () => {
+    if (!paymentBooking || paymentLoading) return;
 
-    showMessage(
-      "Work marked completed. Waiting for customer confirmation."
-    );
+    setPaymentLoading(true);
+
+    try {
+      if (typeof completeService !== "function") {
+        showMessage(
+          "The booking completion function is unavailable. Please check AppContext."
+        );
+        return;
+      }
+
+      const result = await completeService(paymentBooking.id);
+
+      if (!result?.success) {
+        showMessage(
+          result?.message ||
+            "Payment confirmation failed. Please try again."
+        );
+        return;
+      }
+
+      setPaymentBooking(null);
+
+      showMessage(
+        "Payment confirmed successfully. Your job has moved to Completed Jobs."
+      );
+    } catch (error) {
+      console.error("Payment confirmation error:", error);
+
+      showMessage(
+        error?.message ||
+          "Unable to complete the booking. Please try again."
+      );
+    } finally {
+      setPaymentLoading(false);
+    }
   };
 
   const renderActiveActions = (booking) => {
@@ -357,12 +418,13 @@ export default function WorkerJobs() {
           </button>
         );
 
-      case "IN_PROGRESS":
+      case "SERVICE_STARTED":
         return (
           <button
             type="button"
             className="jobs-action-button jobs-complete-button"
             onClick={() => markCompleted(booking)}
+            disabled={paymentLoading}
           >
             <CheckCircle size={17} />
             Mark Work Completed
@@ -1935,7 +1997,7 @@ export default function WorkerJobs() {
                       { label: "Arrived", icon: MapPin },
                       { label: "Approval", icon: ShieldCheck },
                       { label: "Verified", icon: Award },
-                      { label: "In Progress", icon: Zap },
+                      { label: "Service Started", icon: Zap },
                     ];
 
                     return (
@@ -1969,7 +2031,7 @@ export default function WorkerJobs() {
 
                               const done =
                                 stepIndex < currentStep ||
-                                (booking.status === "IN_PROGRESS" &&
+                                (booking.status === "SERVICE_STARTED" &&
                                   stepIndex === 4);
 
                               const current =
@@ -2068,7 +2130,7 @@ export default function WorkerJobs() {
 
                           {booking.status === "CLOSED"
                             ? "Booking closed"
-                            : "Work completed — awaiting customer confirmation"}
+                            : "Payment confirmed — booking completed"}
                         </p>
                       </motion.div>
                     );
@@ -2114,7 +2176,7 @@ export default function WorkerJobs() {
           <span>
             Job status updates are reflected through the HOMEGENIX
             demonstration booking system. Customer authorization and
-            final confirmation remain part of the booking workflow.
+            final payment confirmation remain part of the booking workflow.
           </span>
         </div>
 
@@ -2123,6 +2185,26 @@ export default function WorkerJobs() {
           {showWorkerSupport && (
             <WorkerSupportModal
               onClose={() => setShowWorkerSupport(false)}
+            />
+          )}
+        </AnimatePresence>
+
+        {/* PAYMENT QR MODAL */}
+        <AnimatePresence>
+          {paymentBooking && (
+            <QRCodeModal
+              workerName={workerName}
+              qrImage={workerProfile.qrImage || ""}
+              amount={
+                Number(paymentBooking.amount || 0) +
+                Number(paymentBooking.tip || 0)
+              }
+              onPaymentDone={handlePaymentDone}
+              onClose={() => {
+                if (!paymentLoading) {
+                  setPaymentBooking(null);
+                }
+              }}
             />
           )}
         </AnimatePresence>

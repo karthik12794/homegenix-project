@@ -50,7 +50,7 @@ const ACTIVE_STATUSES = [
   "ARRIVED",
   "AUTHORIZATION_REQUESTED",
   "VERIFIED",
-  "IN_PROGRESS",
+  "SERVICE_STARTED",
 ];
 
 const getExperienceNumber = (experience) => {
@@ -73,45 +73,43 @@ export default function UserDashboard() {
     logout,
     bookings,
     addBooking,
+    createDirectBooking,
     addNotification,
     favourites,
+    confirmWorkerArrival,
+    verifyBookingCode,
+    confirmCustomerServiceStarted,
+    submitBookingRating,
   } = useApp();
 
-  // MAIN VIEWS
+  const [confirmingArrivalId, setConfirmingArrivalId] = useState(null);
+  const [verifyingBookingId, setVerifyingBookingId] = useState(null);
+  const [serviceStartedId, setServiceStartedId] = useState(null);
+
   const [currentView, setCurrentView] = useState("home");
   const [selectedProfession, setSelectedProfession] = useState(null);
   const [selectedWorker, setSelectedWorker] = useState(null);
 
-  // PROFESSION PAGINATION
   const [professionPage, setProfessionPage] = useState(0);
 
-  // EMPLOYEE FILTERS
   const [employeeSearch, setEmployeeSearch] = useState("");
   const [distance, setDistance] = useState("all");
   const [sortBy, setSortBy] = useState("rating");
   const [showAvailableOnly, setShowAvailableOnly] = useState(false);
 
-  // MODALS AND SIDEBAR
   const [selectedService, setSelectedService] = useState(null);
   const [showProfile, setShowProfile] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // SUPPORT
   const [supportMessage, setSupportMessage] = useState("");
   const [supportSubject, setSupportSubject] = useState("General enquiry");
 
-  // WORKER DIRECTORY
   const allWorkers = useMemo(() => {
     const directory = [...workers];
-
     const ownProfile = user?.workerProfile;
 
-    if (
-      ownProfile &&
-      ownProfile.name &&
-      ownProfile.profession
-    ) {
+    if (ownProfile && ownProfile.name && ownProfile.profession) {
       const ownWorker = {
         ...ownProfile,
         id: ownProfile.id || user?.id || user?.username,
@@ -122,14 +120,9 @@ export default function UserDashboard() {
         experience: ownProfile.experience || "New professional",
         distance: ownProfile.distance ?? 0,
         phone: ownProfile.phone || user?.phone || "",
-        address:
-          ownProfile.address ||
-          ownProfile.location ||
-          "",
+        address: ownProfile.address || ownProfile.location || "",
         completedJobs: ownProfile.completedJobs || 0,
-        description:
-          ownProfile.description ||
-          "HOMEGENIX service professional.",
+        description: ownProfile.description || "HOMEGENIX service professional.",
       };
 
       const existingIndex = directory.findIndex(
@@ -137,8 +130,7 @@ export default function UserDashboard() {
           getIdentity(worker.id) === getIdentity(ownWorker.id) ||
           (
             getIdentity(worker.name) === getIdentity(ownWorker.name) &&
-            getIdentity(worker.profession) ===
-              getIdentity(ownWorker.profession)
+            getIdentity(worker.profession) === getIdentity(ownWorker.profession)
           )
       );
 
@@ -155,7 +147,6 @@ export default function UserDashboard() {
     return directory;
   }, [user]);
 
-  // CUSTOMER BOOKINGS
   const userBookings = useMemo(() => {
     const userIdentities = [
       user?.id,
@@ -168,10 +159,7 @@ export default function UserDashboard() {
     return bookings.filter((booking) => {
       const bookingUserId = getIdentity(booking.userId);
 
-      if (
-        bookingUserId &&
-        userIdentities.includes(bookingUserId)
-      ) {
+      if (bookingUserId && userIdentities.includes(bookingUserId)) {
         return true;
       }
 
@@ -189,40 +177,28 @@ export default function UserDashboard() {
   const recentBookings = useMemo(() => {
     return [...userBookings]
       .sort((a, b) => {
-        const dateA = new Date(
-          a.createdAt || a.date || 0
-        ).getTime();
-
-        const dateB = new Date(
-          b.createdAt || b.date || 0
-        ).getTime();
-
+        const dateA = new Date(a.createdAt || a.date || 0).getTime();
+        const dateB = new Date(b.createdAt || b.date || 0).getTime();
         return dateB - dateA;
       })
       .slice(0, 3);
   }, [userBookings]);
 
   const activeBookingCount = userBookings.filter(
-    (booking) =>
-      ACTIVE_STATUSES.includes(booking.status)
+    (booking) => ACTIVE_STATUSES.includes(booking.status)
   ).length;
 
   const completedBookingCount = userBookings.filter(
-    (booking) =>
-      ["COMPLETED", "CLOSED"].includes(booking.status)
+    (booking) => ["COMPLETED", "CLOSED"].includes(booking.status)
   ).length;
 
-  // PROFESSION PAGINATION
-  const totalProfessionPages = Math.ceil(
-    services.length / PAGE_SIZE
-  );
+  const totalProfessionPages = Math.ceil(services.length / PAGE_SIZE);
 
   const visibleProfessions = services.slice(
     professionPage * PAGE_SIZE,
     professionPage * PAGE_SIZE + PAGE_SIZE
   );
 
-  // EMPLOYEES FOR SELECTED PROFESSION
   const professionWorkers = useMemo(() => {
     if (!selectedProfession) return [];
 
@@ -230,8 +206,7 @@ export default function UserDashboard() {
 
     const result = allWorkers.filter((worker) => {
       const matchesProfession =
-        getIdentity(worker.profession) ===
-        getIdentity(selectedProfession.name);
+        getIdentity(worker.profession) === getIdentity(selectedProfession.name);
 
       const workerDistance = Number(worker.distance);
 
@@ -266,24 +241,15 @@ export default function UserDashboard() {
       }
 
       if (sortBy === "distance") {
-        return (
-          Number(a.distance ?? Infinity) -
-          Number(b.distance ?? Infinity)
-        );
+        return Number(a.distance ?? Infinity) - Number(b.distance ?? Infinity);
       }
 
       if (sortBy === "experience") {
-        return (
-          getExperienceNumber(b.experience) -
-          getExperienceNumber(a.experience)
-        );
+        return getExperienceNumber(b.experience) - getExperienceNumber(a.experience);
       }
 
       if (sortBy === "jobs") {
-        return (
-          Number(b.completedJobs || 0) -
-          Number(a.completedJobs || 0)
-        );
+        return Number(b.completedJobs || 0) - Number(a.completedJobs || 0);
       }
 
       return 0;
@@ -299,7 +265,6 @@ export default function UserDashboard() {
     showAvailableOnly,
   ]);
 
-  // SIDEBAR
   const toggleSidebar = () => {
     setSidebarOpen((previous) => !previous);
   };
@@ -308,7 +273,6 @@ export default function UserDashboard() {
     setSidebarOpen(false);
   };
 
-  // OPEN PROFESSION
   const openProfession = (service) => {
     setSelectedProfession(service);
     setEmployeeSearch("");
@@ -319,26 +283,18 @@ export default function UserDashboard() {
     setCurrentView("employees");
     closeSidebar();
 
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // RETURN HOME
   const goHome = () => {
     setCurrentView("home");
     setSelectedProfession(null);
     setSelectedWorker(null);
     closeSidebar();
 
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // RESET FILTERS
   const resetEmployeeFilters = () => {
     setEmployeeSearch("");
     setDistance("all");
@@ -346,72 +302,206 @@ export default function UserDashboard() {
     setShowAvailableOnly(false);
   };
 
-  // BOOKING
-  const handleBooking = async (bookingData) => {
-    const serviceName =
-      typeof bookingData.service === "string"
-        ? bookingData.service
-        : bookingData.service?.name ||
-          selectedService?.name ||
-          "Home Service";
+  const handleConfirmArrival = async (bookingId) => {
+    if (confirmingArrivalId) return;
 
-    const selectedWorkerId =
-      bookingData.workerId ||
-      selectedService?.workerId ||
-      null;
+    if (typeof confirmWorkerArrival !== "function") {
+      window.alert("Arrival confirmation is not connected yet. Please check AppContext.jsx.");
+      return;
+    }
 
-    const newBooking = {
-      ...bookingData,
-      service: serviceName,
+    setConfirmingArrivalId(bookingId);
 
-      workerId: null,
-      worker: null,
+    try {
+      const result = await confirmWorkerArrival(bookingId);
 
-      requestedWorkerId: selectedWorkerId,
+      if (!result?.success) {
+        window.alert(result?.message || "Unable to confirm worker arrival.");
+        return;
+      }
 
-      userId: user?.id || user?.username || user?.email,
-
-      customer:
-        user?.name ||
-        user?.username ||
-        "Customer",
-
-      status: "REQUESTED",
-
-      amount: Number(bookingData.amount) || 0,
-      tip: Number(bookingData.tip) || 0,
-
-      createdAt:
-        bookingData.createdAt || new Date().toISOString(),
-    };
-
-    const createdBooking = addBooking(newBooking);
-
-    addNotification(
-      "Booking request submitted",
-      `Your ${serviceName} request has been sent to matching available professionals.`,
-      "user"
-    );
-
-    setSelectedService(null);
-    setSelectedWorker(null);
-
-    return createdBooking;
+      window.alert(result.message || "Worker arrival confirmed successfully.");
+    } catch (error) {
+      console.error("Arrival confirmation failed:", error);
+      window.alert("Unable to confirm worker arrival. Please try again.");
+    } finally {
+      setConfirmingArrivalId(null);
+    }
   };
 
-  // BOOK A PARTICULAR EMPLOYEE
+  const handleVerifyBookingCode = async (bookingId, code) => {
+    if (verifyingBookingId) {
+      return {
+        success: false,
+        message: "Verification is already in progress.",
+      };
+    }
+
+    if (typeof verifyBookingCode !== "function") {
+      return {
+        success: false,
+        message: "Booking verification is not connected.",
+      };
+    }
+
+    setVerifyingBookingId(bookingId);
+
+    try {
+      const result = await verifyBookingCode(bookingId, code);
+
+      if (!result?.success) {
+        return {
+          success: false,
+          message: result?.message || "Unable to verify the booking code.",
+        };
+      }
+
+      return {
+        success: true,
+        message: result.message || "Worker verified successfully.",
+      };
+    } catch (error) {
+      console.error("Booking verification failed:", error);
+
+      return {
+        success: false,
+        message: error?.message || "Unable to verify the booking code. Please try again.",
+      };
+    } finally {
+      setVerifyingBookingId(null);
+    }
+  };
+
+  const handleServiceStarted = async (bookingId) => {
+    if (serviceStartedId) return;
+
+    if (typeof confirmCustomerServiceStarted !== "function") {
+      window.alert("Service-start confirmation is not connected. Please check AppContext.jsx.");
+      return;
+    }
+
+    setServiceStartedId(bookingId);
+
+    try {
+      const result = await confirmCustomerServiceStarted(bookingId);
+
+      if (!result?.success) {
+        window.alert(result?.message || "Unable to confirm service started.");
+        return;
+      }
+
+      window.alert(result.message || "Service-start confirmation sent successfully.");
+    } catch (error) {
+      console.error("Service-start confirmation failed:", error);
+      window.alert("Unable to confirm service started. Please try again.");
+    } finally {
+      setServiceStartedId(null);
+    }
+  };
+
+  const handleBooking = async (bookingData) => {
+    try {
+      const serviceName =
+        typeof bookingData.service === "string"
+          ? bookingData.service
+          : bookingData.service?.name || selectedService?.name || "Home Service";
+
+      const workerId =
+        bookingData.workerId || selectedService?.workerId || null;
+
+      const workerProfileId =
+        bookingData.workerProfileId || selectedService?.workerProfileId || null;
+
+      const bookingPayload = {
+        ...bookingData,
+        service: serviceName,
+        workerId,
+        workerProfileId,
+        userId: user?.id,
+        customer: user?.name || "Customer",
+      };
+
+      if (workerId && workerProfileId) {
+        if (typeof createDirectBooking !== "function") {
+          return {
+            success: false,
+            message: "Booking service is not connected. Please check AppContext.jsx.",
+          };
+        }
+
+        const result = await createDirectBooking(bookingPayload);
+
+        if (!result?.success) {
+          return {
+            success: false,
+            message: result?.message || "Unable to create your booking.",
+          };
+        }
+
+        setSelectedService(null);
+        setSelectedWorker(null);
+
+        return result;
+      }
+
+      const newBooking = {
+        ...bookingPayload,
+        workerId: null,
+        worker: null,
+        requestedWorkerId: workerId,
+        status: "REQUESTED",
+        amount: Number(bookingData.amount) || 0,
+        tip: Number(bookingData.tip) || 0,
+        createdAt: new Date().toISOString(),
+      };
+
+      const createdBooking = addBooking(newBooking);
+
+      addNotification(
+        "Booking request submitted",
+        `Your ${serviceName} demonstration booking has been created.`,
+        "user"
+      );
+
+      setSelectedService(null);
+      setSelectedWorker(null);
+
+      return {
+        success: true,
+        message: "Booking request submitted successfully.",
+        booking: createdBooking,
+      };
+    } catch (error) {
+      console.error("Booking submission failed:", error);
+
+      return {
+        success: false,
+        message: error?.message || "Unable to submit your booking. Please try again.",
+      };
+    }
+  };
+
   const bookSelectedWorker = (worker) => {
-    if (!worker.available) return;
+    if (!worker?.available) return;
+
+    const isSupabaseWorker = worker.storageSource === "supabase";
+
+    const workerId = isSupabaseWorker
+      ? worker.userId || worker.workerId
+      : null;
+
+    const workerProfileId = isSupabaseWorker ? worker.id : null;
 
     setSelectedWorker(null);
 
     setSelectedService({
       name: worker.profession,
-      workerId: worker.id,
+      workerId,
+      workerProfileId,
+      workerName: worker.name,
     });
   };
 
-  // CUSTOMER PROFILE
   const handleProfileSave = (updatedProfile) => {
     setUser((previous) => ({
       ...previous,
@@ -427,13 +517,11 @@ export default function UserDashboard() {
     setShowProfile(false);
   };
 
-  // SWITCH MODE
   const switchMode = () => {
     setMode(null);
     navigate("/mode-selection");
   };
 
-  // LOGOUT
   const handleLogout = async () => {
     try {
       await logout();
@@ -444,7 +532,6 @@ export default function UserDashboard() {
     }
   };
 
-  // SUPPORT EMAIL
   const sendSupportEmail = (event) => {
     event.preventDefault();
 
@@ -453,9 +540,7 @@ export default function UserDashboard() {
       return;
     }
 
-    const subject = encodeURIComponent(
-      `HOMEGENIX Support - ${supportSubject}`
-    );
+    const subject = encodeURIComponent(`HOMEGENIX Support - ${supportSubject}`);
 
     const body = encodeURIComponent(
       `Customer: ${user?.name || user?.username || "Customer"}\n` +
@@ -467,7 +552,6 @@ export default function UserDashboard() {
       `mailto:kandimallakarthik4@gmail.com?subject=${subject}&body=${body}`;
   };
 
-  // SIDEBAR NAVIGATION
   const handleSidebarNavigation = (page) => {
     closeSidebar();
 
@@ -476,22 +560,16 @@ export default function UserDashboard() {
       navigate("/user");
     } else if (page === "support") {
       setCurrentView("support");
-
-      window.scrollTo({
-        top: 0,
-        behavior: "smooth",
-      });
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } else if (page === "profile") {
       navigate("/user/profile");
     } else if (page === "workers") {
-      // MODIFIED: Open the separate Explore Workers page
       navigate("/user/workers");
     } else if (page === "history") {
       navigate("/user/history");
     }
   };
 
-  // RENDER
   return (
     <div
       className={`dashboard-layout hg-customer-dashboard ${
@@ -504,10 +582,7 @@ export default function UserDashboard() {
           width: 100% !important;
           max-width: 100% !important;
           box-sizing: border-box;
-          transition:
-            margin-left 0.32s ease,
-            width 0.32s ease,
-            padding 0.32s ease;
+          transition: margin-left 0.32s ease, width 0.32s ease, padding 0.32s ease;
           min-width: 0;
         }
 
@@ -525,10 +600,7 @@ export default function UserDashboard() {
 
         .hg-customer-dashboard .hg-employee-grid {
           display: grid;
-          grid-template-columns: repeat(
-            auto-fit,
-            minmax(min(100%, 250px), 1fr)
-          );
+          grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
           gap: 22px;
           width: 100%;
           min-width: 0;
@@ -544,21 +616,13 @@ export default function UserDashboard() {
 
         .hg-customer-dashboard .hg-profession-page-grid {
           display: grid;
-          grid-template-columns: repeat(
-            auto-fit,
-            minmax(min(100%, 230px), 1fr)
-          );
+          grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
           gap: 20px;
           width: 100%;
           min-width: 0;
         }
 
-        .hg-customer-dashboard .hg-employee-toolbar {
-          width: 100%;
-          min-width: 0;
-          box-sizing: border-box;
-        }
-
+        .hg-customer-dashboard .hg-employee-toolbar,
         .hg-customer-dashboard .hg-employee-hero {
           width: 100%;
           min-width: 0;
@@ -598,12 +662,7 @@ export default function UserDashboard() {
           inset: 0;
           z-index: -1;
           pointer-events: none;
-          background: linear-gradient(
-            90deg,
-            rgba(13, 29, 55, 0.86) 0%,
-            rgba(15, 35, 65, 0.65) 42%,
-            rgba(15, 35, 65, 0.16) 100%
-          );
+          background: linear-gradient(90deg, rgba(13, 29, 55, 0.86) 0%, rgba(15, 35, 65, 0.65) 42%, rgba(15, 35, 65, 0.16) 100%);
         }
 
         .hg-customer-dashboard .hg-video-hero .hg-hero-content {
@@ -626,19 +685,13 @@ export default function UserDashboard() {
           background: linear-gradient(110deg, #3298ff, #526df5);
           color: #ffffff;
           border: 1px solid rgba(255, 255, 255, 0.22);
-          box-shadow:
-            0 0 18px rgba(48, 135, 255, 0.28),
-            0 8px 25px rgba(48, 135, 255, 0.25);
-          transition:
-            transform 0.25s ease,
-            box-shadow 0.25s ease;
+          box-shadow: 0 0 18px rgba(48, 135, 255, 0.28), 0 8px 25px rgba(48, 135, 255, 0.25);
+          transition: transform 0.25s ease, box-shadow 0.25s ease;
         }
 
         .hg-customer-dashboard .hg-video-hero .hg-hero-book-button:hover {
           transform: translateY(-3px);
-          box-shadow:
-            0 0 25px rgba(48, 155, 255, 0.55),
-            0 12px 30px rgba(48, 135, 255, 0.4);
+          box-shadow: 0 0 25px rgba(48, 155, 255, 0.55), 0 12px 30px rgba(48, 135, 255, 0.4);
         }
 
         .hg-customer-dashboard .hg-hero-feature-row {
@@ -666,15 +719,8 @@ export default function UserDashboard() {
           background: rgba(12, 37, 72, 0.72);
           backdrop-filter: blur(12px);
           -webkit-backdrop-filter: blur(12px);
-          box-shadow:
-            0 0 10px rgba(48, 153, 255, 0.20),
-            0 0 22px rgba(48, 153, 255, 0.12),
-            inset 0 0 12px rgba(94, 184, 255, 0.08);
-          transition:
-            transform 0.28s ease,
-            border-color 0.28s ease,
-            box-shadow 0.28s ease,
-            background 0.28s ease;
+          box-shadow: 0 0 10px rgba(48, 153, 255, 0.20), 0 0 22px rgba(48, 153, 255, 0.12), inset 0 0 12px rgba(94, 184, 255, 0.08);
+          transition: transform 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease, background 0.28s ease;
           animation: hgFeatureGlow 3s ease-in-out infinite;
         }
 
@@ -682,11 +728,7 @@ export default function UserDashboard() {
           transform: translateY(-4px);
           border-color: rgba(112, 213, 255, 0.9);
           background: rgba(15, 53, 94, 0.88);
-          box-shadow:
-            0 0 12px rgba(48, 171, 255, 0.55),
-            0 0 28px rgba(48, 153, 255, 0.35),
-            0 0 45px rgba(48, 153, 255, 0.15),
-            inset 0 0 15px rgba(94, 184, 255, 0.14);
+          box-shadow: 0 0 12px rgba(48, 171, 255, 0.55), 0 0 28px rgba(48, 153, 255, 0.35), 0 0 45px rgba(48, 153, 255, 0.15), inset 0 0 15px rgba(94, 184, 255, 0.14);
         }
 
         .hg-customer-dashboard .hg-hero-feature-icon {
@@ -722,16 +764,10 @@ export default function UserDashboard() {
 
         @keyframes hgFeatureGlow {
           0%, 100% {
-            box-shadow:
-              0 0 10px rgba(48, 153, 255, 0.20),
-              0 0 22px rgba(48, 153, 255, 0.12),
-              inset 0 0 12px rgba(94, 184, 255, 0.08);
+            box-shadow: 0 0 10px rgba(48, 153, 255, 0.20), 0 0 22px rgba(48, 153, 255, 0.12), inset 0 0 12px rgba(94, 184, 255, 0.08);
           }
           50% {
-            box-shadow:
-              0 0 14px rgba(48, 153, 255, 0.36),
-              0 0 28px rgba(48, 153, 255, 0.20),
-              inset 0 0 15px rgba(94, 184, 255, 0.12);
+            box-shadow: 0 0 14px rgba(48, 153, 255, 0.36), 0 0 28px rgba(48, 153, 255, 0.20), inset 0 0 15px rgba(94, 184, 255, 0.12);
           }
         }
 
@@ -744,18 +780,12 @@ export default function UserDashboard() {
 
         @media (max-width: 600px) {
           .hg-customer-dashboard .hg-employee-grid {
-            grid-template-columns: repeat(
-              auto-fit,
-              minmax(min(100%, 220px), 1fr)
-            );
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
             gap: 14px;
           }
 
           .hg-customer-dashboard .hg-profession-page-grid {
-            grid-template-columns: repeat(
-              auto-fit,
-              minmax(min(100%, 210px), 1fr)
-            );
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
             gap: 14px;
           }
 
@@ -774,11 +804,7 @@ export default function UserDashboard() {
           }
 
           .hg-customer-dashboard .hg-hero-video-overlay {
-            background: linear-gradient(
-              90deg,
-              rgba(13, 29, 55, 0.92),
-              rgba(13, 29, 55, 0.70)
-            );
+            background: linear-gradient(90deg, rgba(13, 29, 55, 0.92), rgba(13, 29, 55, 0.70));
           }
 
           .hg-customer-dashboard .hg-hero-feature-row {
@@ -820,7 +846,6 @@ export default function UserDashboard() {
         }
       `}</style>
 
-      {/* NAVBAR */}
       <Navbar
         user={user}
         mode="user"
@@ -832,7 +857,6 @@ export default function UserDashboard() {
         onLogout={handleLogout}
       />
 
-      {/* SIDEBAR */}
       <Sidebar
         mode="user"
         activePage={
@@ -847,11 +871,8 @@ export default function UserDashboard() {
         onNavigate={handleSidebarNavigation}
       />
 
-      {/* MAIN CONTENT */}
       <main className="dashboard-main hg-customer-main">
         <AnimatePresence mode="wait">
-
-          {/* HOME DASHBOARD */}
           {currentView === "home" && (
             <motion.div
               key="home"
@@ -861,7 +882,6 @@ export default function UserDashboard() {
               exit={{ opacity: 0, x: -35 }}
               transition={{ duration: 0.35 }}
             >
-              {/* HERO VIDEO */}
               <section className="hg-customer-hero hg-video-hero">
                 <video
                   className="hg-hero-background-video"
@@ -872,10 +892,7 @@ export default function UserDashboard() {
                   preload="auto"
                   aria-hidden="true"
                 >
-                  <source
-                    src="/videos/banner.mp4"
-                    type="video/mp4"
-                  />
+                  <source src="/videos/banner.mp4" type="video/mp4" />
                 </video>
 
                 <div className="hg-hero-video-overlay" />
@@ -926,7 +943,6 @@ export default function UserDashboard() {
                 </div>
               </section>
 
-              {/* STATISTICS */}
               <section className="hg-customer-stats">
                 <div className="hg-customer-stat">
                   <div className="hg-stat-icon blue">
@@ -969,28 +985,16 @@ export default function UserDashboard() {
                 </div>
               </section>
 
-              {/* PROFESSION CATALOGUE */}
-              <section
-                id="hg-professions"
-                className="dashboard-section hg-service-section"
-              >
+              <section id="hg-professions" className="dashboard-section hg-service-section">
                 <div className="hg-section-title">
                   <div>
-                    <span className="hg-section-eyebrow">
-                      DISCOVER HOME SERVICES
-                    </span>
-
+                    <span className="hg-section-eyebrow">DISCOVER HOME SERVICES</span>
                     <h2>What does your home need?</h2>
-
-                    <p>
-                      Choose a profession to explore its available employees.
-                    </p>
+                    <p>Choose a profession to explore its available employees.</p>
                   </div>
 
                   <div className="hg-page-counter">
-                    <span>
-                      Page {professionPage + 1} of {totalProfessionPages}
-                    </span>
+                    <span>Page {professionPage + 1} of {totalProfessionPages}</span>
                   </div>
                 </div>
 
@@ -1003,11 +1007,7 @@ export default function UserDashboard() {
                       rotateY: professionPage > 0 ? 18 : -18,
                       x: professionPage > 0 ? 45 : -45,
                     }}
-                    animate={{
-                      opacity: 1,
-                      rotateY: 0,
-                      x: 0,
-                    }}
+                    animate={{ opacity: 1, rotateY: 0, x: 0 }}
                     exit={{
                       opacity: 0,
                       rotateY: professionPage > 0 ? -18 : 18,
@@ -1023,18 +1023,12 @@ export default function UserDashboard() {
                         onClick={() => openProfession(service)}
                         initial={{ opacity: 0, y: 25 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={{
-                          delay: index * 0.045,
-                          duration: 0.3,
-                        }}
+                        transition={{ delay: index * 0.045, duration: 0.3 }}
                         whileHover={{ y: -8, scale: 1.025 }}
                         whileTap={{ scale: 0.97 }}
                       >
                         <div className="hg-profession-card-top">
-                          <div className="hg-profession-icon">
-                            {service.icon}
-                          </div>
-
+                          <div className="hg-profession-icon">{service.icon}</div>
                           <span className="hg-profession-arrow">
                             <ArrowRight size={19} />
                           </span>
@@ -1056,43 +1050,28 @@ export default function UserDashboard() {
                   <button
                     type="button"
                     disabled={professionPage === 0}
-                    onClick={() =>
-                      setProfessionPage((page) =>
-                        Math.max(0, page - 1)
-                      )
-                    }
+                    onClick={() => setProfessionPage((page) => Math.max(0, page - 1))}
                   >
                     <ChevronLeft size={19} />
                     Previous
                   </button>
 
                   <div className="hg-pagination-dots">
-                    {Array.from(
-                      { length: totalProfessionPages },
-                      (_, index) => (
-                        <button
-                          type="button"
-                          key={index}
-                          aria-label={`Go to page ${index + 1}`}
-                          className={
-                            professionPage === index ? "active" : ""
-                          }
-                          onClick={() => setProfessionPage(index)}
-                        />
-                      )
-                    )}
+                    {Array.from({ length: totalProfessionPages }, (_, index) => (
+                      <button
+                        type="button"
+                        key={index}
+                        aria-label={`Go to page ${index + 1}`}
+                        className={professionPage === index ? "active" : ""}
+                        onClick={() => setProfessionPage(index)}
+                      />
+                    ))}
                   </div>
 
                   <button
                     type="button"
-                    disabled={
-                      professionPage >= totalProfessionPages - 1
-                    }
-                    onClick={() =>
-                      setProfessionPage((page) =>
-                        Math.min(totalProfessionPages - 1, page + 1)
-                      )
-                    }
+                    disabled={professionPage >= totalProfessionPages - 1}
+                    onClick={() => setProfessionPage((page) => Math.min(totalProfessionPages - 1, page + 1))}
                   >
                     Next
                     <ChevronRight size={19} />
@@ -1100,17 +1079,12 @@ export default function UserDashboard() {
                 </div>
               </section>
 
-              {/* RECENT BOOKINGS */}
               <section className="dashboard-section hg-recent-section">
                 <div className="hg-section-title hg-recent-heading">
                   <div>
-                    <span className="hg-section-eyebrow">
-                      YOUR ACTIVITY
-                    </span>
+                    <span className="hg-section-eyebrow">YOUR ACTIVITY</span>
                     <h2>Recent Bookings</h2>
-                    <p>
-                      Keep track of your home service requests.
-                    </p>
+                    <p>Keep track of your home service requests.</p>
                   </div>
 
                   <button
@@ -1129,15 +1103,20 @@ export default function UserDashboard() {
                       <BookingCard
                         key={booking.id}
                         booking={booking}
+                        onConfirmArrival={handleConfirmArrival}
+                        confirmingArrivalId={confirmingArrivalId}
+                        onVerifyCode={handleVerifyBookingCode}
+                        verifyingBookingId={verifyingBookingId}
+                        onServiceStarted={handleServiceStarted}
+                        serviceStartedId={serviceStartedId}
+                        onSubmitRating={submitBookingRating}
                       />
                     ))
                   ) : (
                     <div className="hg-booking-empty">
                       <CalendarCheck size={30} />
                       <h3>Your booking journey starts here</h3>
-                      <p>
-                        Choose a profession and book your first service.
-                      </p>
+                      <p>Choose a profession and book your first service.</p>
                     </div>
                   )}
                 </div>
@@ -1145,7 +1124,6 @@ export default function UserDashboard() {
             </motion.div>
           )}
 
-          {/* EMPLOYEE LISTING PAGE */}
           {currentView === "employees" && selectedProfession && (
             <motion.div
               key={`employees-${selectedProfession.id}`}
@@ -1155,27 +1133,17 @@ export default function UserDashboard() {
               exit={{ opacity: 0, x: -55 }}
               transition={{ duration: 0.4 }}
             >
-              <button
-                type="button"
-                className="hg-back-button"
-                onClick={goHome}
-              >
+              <button type="button" className="hg-back-button" onClick={goHome}>
                 <ArrowLeft size={19} />
                 Back to Professions
               </button>
 
               <div className="hg-employee-hero">
-                <div className="hg-employee-hero-icon">
-                  {selectedProfession.icon}
-                </div>
+                <div className="hg-employee-hero-icon">{selectedProfession.icon}</div>
 
                 <div>
-                  <span className="hg-section-eyebrow">
-                    HOMEGENIX PROFESSIONAL DIRECTORY
-                  </span>
-
+                  <span className="hg-section-eyebrow">HOMEGENIX PROFESSIONAL DIRECTORY</span>
                   <h1>{selectedProfession.name} Professionals</h1>
-
                   <p>
                     Explore employee profiles, compare experience
                     and ratings, and choose your professional.
@@ -1189,17 +1157,13 @@ export default function UserDashboard() {
                 </div>
               </div>
 
-              {/* FILTER TOOLBAR */}
               <div className="hg-employee-toolbar">
                 <div className="hg-worker-search">
                   <Search size={19} />
-
                   <input
                     type="search"
                     value={employeeSearch}
-                    onChange={(event) =>
-                      setEmployeeSearch(event.target.value)
-                    }
+                    onChange={(event) => setEmployeeSearch(event.target.value)}
                     placeholder="Search employee or address..."
                   />
 
@@ -1214,19 +1178,13 @@ export default function UserDashboard() {
                   )}
                 </div>
 
-                <LocationFilter
-                  value={distance}
-                  onChange={setDistance}
-                />
+                <LocationFilter value={distance} onChange={setDistance} />
 
                 <div className="hg-sort-filter">
                   <SlidersHorizontal size={17} />
-
                   <select
                     value={sortBy}
-                    onChange={(event) =>
-                      setSortBy(event.target.value)
-                    }
+                    onChange={(event) => setSortBy(event.target.value)}
                     aria-label="Sort employees"
                   >
                     <option value="rating">Top Rated</option>
@@ -1237,38 +1195,26 @@ export default function UserDashboard() {
                 </div>
               </div>
 
-              {/* FILTER ACTIONS */}
               <div className="hg-employee-filter-actions">
                 <button
                   type="button"
                   className={showAvailableOnly ? "active" : ""}
-                  onClick={() =>
-                    setShowAvailableOnly((value) => !value)
-                  }
+                  onClick={() => setShowAvailableOnly((value) => !value)}
                 >
                   <CheckCircle2 size={16} />
                   Available Only
                 </button>
 
-                <button
-                  type="button"
-                  onClick={resetEmployeeFilters}
-                >
+                <button type="button" onClick={resetEmployeeFilters}>
                   <RotateCcw size={15} />
                   Reset Filters
                 </button>
 
-                <span>
-                  Showing {professionWorkers.length} employees
-                </span>
+                <span>Showing {professionWorkers.length} employees</span>
               </div>
 
-              {/* EMPLOYEE CARDS */}
               {professionWorkers.length > 0 ? (
-                <motion.div
-                  className="hg-employee-grid"
-                  layout
-                >
+                <motion.div className="hg-employee-grid" layout>
                   {professionWorkers.map((worker, index) => (
                     <motion.button
                       type="button"
@@ -1277,10 +1223,7 @@ export default function UserDashboard() {
                       onClick={() => setSelectedWorker(worker)}
                       initial={{ opacity: 0, y: 25 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{
-                        delay: Math.min(index * 0.025, 0.3),
-                        duration: 0.3,
-                      }}
+                      transition={{ delay: Math.min(index * 0.025, 0.3), duration: 0.3 }}
                       whileHover={{ y: -7, scale: 1.015 }}
                       whileTap={{ scale: 0.98 }}
                       layout
@@ -1290,9 +1233,7 @@ export default function UserDashboard() {
                           src={
                             worker.photo ||
                             `https://randomuser.me/api/portraits/men/${
-                              Math.abs(
-                                Number(worker.id) || index
-                              ) % 100
+                              Math.abs(Number(worker.id) || index) % 100
                             }.jpg`
                           }
                           alt={worker.name}
@@ -1302,16 +1243,8 @@ export default function UserDashboard() {
                           }}
                         />
 
-                        <span
-                          className={
-                            worker.available
-                              ? "hg-employee-status available"
-                              : "hg-employee-status unavailable"
-                          }
-                        >
-                          {worker.available
-                            ? "Available"
-                            : "Unavailable"}
+                        <span className={worker.available ? "hg-employee-status available" : "hg-employee-status unavailable"}>
+                          {worker.available ? "Available" : "Unavailable"}
                         </span>
 
                         <span className="hg-employee-open">
@@ -1322,16 +1255,13 @@ export default function UserDashboard() {
                       <div className="hg-employee-card-content">
                         <div className="hg-employee-name-row">
                           <h3>{worker.name}</h3>
-
                           <span className="hg-employee-rating">
                             <Star size={14} fill="currentColor" />
                             {worker.rating || "New"}
                           </span>
                         </div>
 
-                        <p className="hg-employee-profession">
-                          {worker.profession}
-                        </p>
+                        <p className="hg-employee-profession">{worker.profession}</p>
 
                         <div className="hg-employee-mini-details">
                           <span>
@@ -1357,14 +1287,8 @@ export default function UserDashboard() {
                 <div className="hg-worker-empty">
                   <Search size={30} />
                   <h3>No employees match your filters</h3>
-                  <p>
-                    Try increasing the distance or changing your search.
-                  </p>
-
-                  <button
-                    type="button"
-                    onClick={resetEmployeeFilters}
-                  >
+                  <p>Try increasing the distance or changing your search.</p>
+                  <button type="button" onClick={resetEmployeeFilters}>
                     Clear Filters
                   </button>
                 </div>
@@ -1372,7 +1296,6 @@ export default function UserDashboard() {
             </motion.div>
           )}
 
-          {/* HELP AND SUPPORT */}
           {currentView === "support" && (
             <motion.div
               key="support"
@@ -1381,11 +1304,7 @@ export default function UserDashboard() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, x: -30 }}
             >
-              <button
-                type="button"
-                className="hg-back-button"
-                onClick={goHome}
-              >
+              <button type="button" className="hg-back-button" onClick={goHome}>
                 <ArrowLeft size={19} />
                 Back to Dashboard
               </button>
@@ -1395,10 +1314,7 @@ export default function UserDashboard() {
                   <Mail size={30} />
                 </div>
 
-                <span className="hg-section-eyebrow">
-                  WE ARE HERE TO HELP
-                </span>
-
+                <span className="hg-section-eyebrow">WE ARE HERE TO HELP</span>
                 <h1>Help & Support</h1>
 
                 <p>
@@ -1408,12 +1324,9 @@ export default function UserDashboard() {
 
                 <form onSubmit={sendSupportEmail}>
                   <label>Subject</label>
-
                   <select
                     value={supportSubject}
-                    onChange={(event) =>
-                      setSupportSubject(event.target.value)
-                    }
+                    onChange={(event) => setSupportSubject(event.target.value)}
                   >
                     <option>General enquiry</option>
                     <option>Booking issue</option>
@@ -1424,13 +1337,10 @@ export default function UserDashboard() {
                   </select>
 
                   <label>Describe your issue</label>
-
                   <textarea
                     rows={6}
                     value={supportMessage}
-                    onChange={(event) =>
-                      setSupportMessage(event.target.value)
-                    }
+                    onChange={(event) => setSupportMessage(event.target.value)}
                     placeholder="Explain what happened and how we can help..."
                     required
                   />
@@ -1449,11 +1359,9 @@ export default function UserDashboard() {
               </div>
             </motion.div>
           )}
-
         </AnimatePresence>
       </main>
 
-      {/* EMPLOYEE PROFILE POPUP */}
       <AnimatePresence>
         {selectedWorker && (
           <motion.div
@@ -1468,11 +1376,7 @@ export default function UserDashboard() {
               initial={{ opacity: 0, scale: 0.82, y: 35 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.88, y: 25 }}
-              transition={{
-                type: "spring",
-                stiffness: 260,
-                damping: 24,
-              }}
+              transition={{ type: "spring", stiffness: 260, damping: 24 }}
               onClick={(event) => event.stopPropagation()}
             >
               <button
@@ -1499,29 +1403,15 @@ export default function UserDashboard() {
                   }}
                 />
 
-                <span
-                  className={
-                    selectedWorker.available
-                      ? "hg-profile-availability available"
-                      : "hg-profile-availability unavailable"
-                  }
-                >
-                  {selectedWorker.available
-                    ? "Available for booking"
-                    : "Currently unavailable"}
+                <span className={selectedWorker.available ? "hg-profile-availability available" : "hg-profile-availability unavailable"}>
+                  {selectedWorker.available ? "Available for booking" : "Currently unavailable"}
                 </span>
               </div>
 
               <div className="hg-profile-details">
-                <span className="hg-section-eyebrow">
-                  HOMEGENIX PROFESSIONAL
-                </span>
-
+                <span className="hg-section-eyebrow">HOMEGENIX PROFESSIONAL</span>
                 <h2>{selectedWorker.name}</h2>
-
-                <p className="hg-profile-profession">
-                  {selectedWorker.profession}
-                </p>
+                <p className="hg-profile-profession">{selectedWorker.profession}</p>
 
                 <div className="hg-profile-rating">
                   <Star size={18} fill="currentColor" />
@@ -1534,9 +1424,7 @@ export default function UserDashboard() {
                     <div><Phone size={18} /></div>
                     <section>
                       <span>Phone Number</span>
-                      <strong>
-                        {selectedWorker.phone || "Not provided"}
-                      </strong>
+                      <strong>{selectedWorker.phone || "Not provided"}</strong>
                     </section>
                   </div>
 
@@ -1544,9 +1432,7 @@ export default function UserDashboard() {
                     <div><BriefcaseBusiness size={18} /></div>
                     <section>
                       <span>Experience</span>
-                      <strong>
-                        {selectedWorker.experience || "Not provided"}
-                      </strong>
+                      <strong>{selectedWorker.experience || "Not provided"}</strong>
                     </section>
                   </div>
 
@@ -1554,11 +1440,7 @@ export default function UserDashboard() {
                     <div><MapPin size={18} /></div>
                     <section>
                       <span>Address</span>
-                      <strong>
-                        {selectedWorker.address ||
-                          selectedWorker.location ||
-                          "Not provided"}
-                      </strong>
+                      <strong>{selectedWorker.address || selectedWorker.location || "Not provided"}</strong>
                     </section>
                   </div>
 
@@ -1566,9 +1448,7 @@ export default function UserDashboard() {
                     <div><Award size={18} /></div>
                     <section>
                       <span>Completed Jobs</span>
-                      <strong>
-                        {selectedWorker.completedJobs || 0} services
-                      </strong>
+                      <strong>{selectedWorker.completedJobs || 0} services</strong>
                     </section>
                   </div>
 
@@ -1576,10 +1456,7 @@ export default function UserDashboard() {
                     <div><ShieldCheck size={18} /></div>
                     <section>
                       <span>About Professional</span>
-                      <strong>
-                        {selectedWorker.description ||
-                          "Home service professional."}
-                      </strong>
+                      <strong>{selectedWorker.description || "Home service professional."}</strong>
                     </section>
                   </div>
                 </div>
@@ -1590,10 +1467,7 @@ export default function UserDashboard() {
                   disabled={!selectedWorker.available}
                   onClick={() => bookSelectedWorker(selectedWorker)}
                 >
-                  {selectedWorker.available
-                    ? "Book This Professional"
-                    : "Currently Unavailable"}
-
+                  {selectedWorker.available ? "Book This Professional" : "Currently Unavailable"}
                   <ArrowRight size={18} />
                 </button>
 
@@ -1606,7 +1480,6 @@ export default function UserDashboard() {
         )}
       </AnimatePresence>
 
-      {/* BOOKING MODAL */}
       {selectedService && (
         <BookingModal
           service={selectedService}
@@ -1615,7 +1488,6 @@ export default function UserDashboard() {
         />
       )}
 
-      {/* CUSTOMER PROFILE */}
       {showProfile && (
         <ProfileModal
           user={user}
@@ -1624,11 +1496,8 @@ export default function UserDashboard() {
         />
       )}
 
-      {/* CUSTOMER NOTIFICATIONS */}
       {showNotifications && (
-        <UserNotifications
-          onClose={() => setShowNotifications(false)}
-        />
+        <UserNotifications onClose={() => setShowNotifications(false)} />
       )}
 
       <Chatbot />

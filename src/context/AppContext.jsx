@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useContext,
@@ -9,15 +8,10 @@ import {
 } from "react";
 
 import { supabase } from "../lib/supabase";
-
 import { bookings as initialBookings } from "../data/bookings";
 import { notifications as initialNotifications } from "../data/notifications";
 
 const AppContext = createContext(null);
-
-// =====================================================
-// LOCAL STORAGE
-// =====================================================
 
 const STORAGE_KEYS = {
   user: "homegenix_user",
@@ -27,6 +21,10 @@ const STORAGE_KEYS = {
   notifications: "homegenix_notifications",
   favourites: "homegenix_favourites",
 };
+
+const PHOTO_BUCKET = "booking-photos";
+const MAX_PHOTOS = 5;
+const MAX_PHOTO_SIZE = 5 * 1024 * 1024;
 
 const readStorage = (key, fallback) => {
   try {
@@ -56,16 +54,33 @@ const preparePhotos = (photos = []) => {
   }));
 };
 
-// =====================================================
-// WORKER DATABASE MAPPING
-// =====================================================
+const getPhotoFile = (photo) => {
+  if (photo instanceof File) return photo;
+  if (photo?.file instanceof File) return photo.file;
+  return null;
+};
+
+const createId = () => {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(
+    /[xy]/g,
+    (character) => {
+      const random = (Math.random() * 16) | 0;
+      const value = character === "x" ? random : (random & 0x3) | 0x8;
+      return value.toString(16);
+    }
+  );
+};
 
 const mapDatabaseWorkerProfile = (row) => {
   if (!row) return null;
 
   return {
-    id: row.id,
-    userId: row.user_id,
+    id: String(row.id),
+    userId: String(row.user_id),
     name: row.name || "",
     profession: row.profession || "",
     experience: row.experience ?? 0,
@@ -81,9 +96,84 @@ const mapDatabaseWorkerProfile = (row) => {
   };
 };
 
-// =====================================================
-// SUPABASE USER HELPERS
-// =====================================================
+const mapDatabaseBooking = (row, photoUrls = []) => {
+  if (!row) return null;
+
+  return {
+    id: String(row.id),
+    bookingCode: row.booking_code || "",
+    displayId: row.booking_code || row.id,
+
+    userId: row.customer_id ? String(row.customer_id) : null,
+
+    // Authenticated user's UUID from auth.users.
+    workerId: row.worker_id ? String(row.worker_id) : null,
+
+    // Separate UUID from worker_profiles table.
+    workerProfileId: row.worker_profile_id
+      ? String(row.worker_profile_id)
+      : null,
+
+    service: row.service || "",
+    problem: row.problem || "",
+    location: row.location || "",
+
+    amount: Number(row.amount) || 0,
+    tip: Number(row.tip) || 0,
+
+    date: row.preferred_date || "",
+    time: row.preferred_time || "",
+
+    status: row.status || "REQUESTED",
+    paymentStatus: row.payment_status || "UNPAID",
+
+    customerServiceStarted: Boolean(
+      row.customer_service_started
+    ),
+
+    photos: preparePhotos(
+      (row.photo_paths || []).map((path) => ({
+        name: path.split("/").pop(),
+        type: "",
+        size: 0,
+      }))
+    ),
+
+    photoPaths: row.photo_paths || [],
+    photoUrls,
+
+    customer: "Customer",
+
+    worker: row.worker_id
+      ? {
+          id: String(row.worker_id),
+          name: "Assigned Worker",
+          profession: row.service || "",
+        }
+      : null,
+
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    acceptedAt: row.accepted_at,
+    arrivedAt: row.arrived_at,
+    completedAt: row.completed_at,
+    closedAt: row.closed_at,
+
+    storageSource: "supabase",
+  };
+};
+
+const mapDatabaseNotification = (row) => ({
+  id: row.id,
+  title: row.title || "HOMEGENIX Notification",
+  message: row.message || "",
+  role: row.role === "worker" ? "worker" : "user",
+  bookingId: row.booking_id || null,
+  read: Boolean(row.is_read),
+  time: "Recently",
+  createdAt: row.created_at,
+  storageSource: "supabase",
+});
 
 const prepareAuthUser = (authUser) => {
   if (!authUser) return null;
@@ -102,34 +192,26 @@ const prepareAuthUser = (authUser) => {
 
   return {
     id: authUser.id,
-
     email:
       metadata.profile_email ||
       authUser.email ||
       "",
-
     name:
       metadata.full_name ||
       metadata.name ||
       authUser.email?.split("@")[0] ||
       "HOMEGENIX User",
-
     phone:
       metadata.profile_phone ||
       authUser.phone ||
       "",
-
     dob: metadata.profile_dob || "",
-
     address: metadata.profile_address || "",
-
     photo: metadata.profile_photo || "",
-
     workerProfile,
   };
 };
 
-// Old notifications without a role become customer notifications.
 const prepareNotifications = (items) => {
   if (!Array.isArray(items)) return [];
 
@@ -139,13 +221,8 @@ const prepareNotifications = (items) => {
   }));
 };
 
-// =====================================================
-// APP PROVIDER
-// =====================================================
-
 export function AppProvider({ children }) {
   const [user, setUser] = useState(null);
-
   const [authLoading, setAuthLoading] = useState(true);
 
   const [mode, setMode] = useState(() =>
@@ -173,11 +250,8 @@ export function AppProvider({ children }) {
 
   const setBookingsSafe = useCallback((action) => {
     const previous = bookingsRef.current;
-
     const next =
-      typeof action === "function"
-        ? action(previous)
-        : action;
+      typeof action === "function" ? action(previous) : action;
 
     if (!Array.isArray(next)) return;
 
@@ -211,6 +285,8 @@ export function AppProvider({ children }) {
 
       if (event === "SIGNED_OUT") {
         setMode(null);
+        setBookingsSafe([]);
+        setNotifications([]);
       }
 
       setAuthLoading(false);
@@ -224,24 +300,17 @@ export function AppProvider({ children }) {
         } = await supabase.auth.getSession();
 
         if (error) throw error;
-
         if (!mounted) return;
 
         setUser(
-          session?.user
-            ? prepareAuthUser(session.user)
-            : null
+          session?.user ? prepareAuthUser(session.user) : null
         );
       } catch (error) {
         console.error("Unable to restore Supabase session:", error);
 
-        if (mounted) {
-          setUser(null);
-        }
+        if (mounted) setUser(null);
       } finally {
-        if (mounted) {
-          setAuthLoading(false);
-        }
+        if (mounted) setAuthLoading(false);
       }
     };
 
@@ -251,16 +320,20 @@ export function AppProvider({ children }) {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [setBookingsSafe]);
 
   // ===================================================
-  // LOAD SUPABASE WORKER PROFILE AFTER LOGIN
+  // LOAD WORKER PROFILE
   // ===================================================
 
   useEffect(() => {
     if (!user?.id) return;
 
-    if (user.workerProfile) return;
+    // Only skip the database request when the actual
+    // Supabase worker profile is already loaded.
+    if (user.workerProfile?.storageSource === "supabase") {
+      return;
+    }
 
     let cancelled = false;
 
@@ -273,7 +346,6 @@ export function AppProvider({ children }) {
           .maybeSingle();
 
         if (error) throw error;
-
         if (!data || cancelled) return;
 
         const profile = mapDatabaseWorkerProfile(data);
@@ -282,7 +354,7 @@ export function AppProvider({ children }) {
           if (
             !previousUser ||
             previousUser.id !== user.id ||
-            previousUser.workerProfile
+            previousUser.workerProfile?.storageSource === "supabase"
           ) {
             return previousUser;
           }
@@ -293,10 +365,7 @@ export function AppProvider({ children }) {
           };
         });
       } catch (error) {
-        console.error(
-          "Unable to load worker profile from Supabase:",
-          error
-        );
+        console.error("Unable to load worker profile:", error);
       }
     };
 
@@ -305,10 +374,255 @@ export function AppProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [user?.id, user?.workerProfile]);
+  }, [user?.id, user?.workerProfile?.storageSource]);
 
   // ===================================================
-  // ACCOUNT REGISTRATION - SUPABASE
+  // BOOKING PHOTO SIGNED URLS
+  // ===================================================
+
+  const attachPhotoUrls = useCallback(async (rows) => {
+    return Promise.all(
+      (rows || []).map(async (row) => {
+        const paths = Array.isArray(row.photo_paths)
+          ? row.photo_paths
+          : [];
+
+        const photoUrls = await Promise.all(
+          paths.map(async (path) => {
+            const { data, error } = await supabase.storage
+              .from(PHOTO_BUCKET)
+              .createSignedUrl(path, 60 * 60);
+
+            if (error) {
+              console.error("Unable to create photo URL:", error);
+              return null;
+            }
+
+            return data?.signedUrl || null;
+          })
+        );
+
+        return mapDatabaseBooking(
+          row,
+          photoUrls.filter(Boolean)
+        );
+      })
+    );
+  }, []);
+
+  // ===================================================
+  // LOAD CUSTOMER RATINGS FOR BOOKINGS
+  // ===================================================
+
+  const attachCustomerRatings = useCallback(
+    async (items) => {
+      if (!user?.id || !items?.length) return items || [];
+
+      try {
+        const { data, error } = await supabase
+          .from("booking_reviews")
+          .select("booking_id, rating, review")
+          .eq("customer_id", user.id);
+
+        if (error) throw error;
+
+        const ratingsMap = new Map(
+          (data || []).map((item) => [
+            item.booking_id,
+            item,
+          ])
+        );
+
+        return items.map((booking) => {
+          const savedRating = ratingsMap.get(booking.id);
+
+          return {
+            ...booking,
+            ratingSubmitted: Boolean(savedRating),
+            customerRating: savedRating?.rating || null,
+            customerReview: savedRating?.review || "",
+          };
+        });
+      } catch (error) {
+        console.error("Unable to load booking ratings:", error);
+        return items;
+      }
+    },
+    [user?.id]
+  );
+
+  // ===================================================
+  // LOAD BOOKINGS FROM SUPABASE
+  // ===================================================
+
+  const refreshBookings = useCallback(async () => {
+    if (!user?.id) return [];
+
+    try {
+      const { data, error } = await supabase
+        .from("bookings")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      const mappedBookings = await attachPhotoUrls(data || []);
+
+      const bookingsWithRatings =
+        await attachCustomerRatings(mappedBookings);
+
+      setBookingsSafe(bookingsWithRatings);
+
+      return bookingsWithRatings;
+    } catch (error) {
+      console.error("Unable to load bookings:", error);
+      return [];
+    }
+  }, [
+    user?.id,
+    attachPhotoUrls,
+    attachCustomerRatings,
+    setBookingsSafe,
+  ]);
+
+  // ===================================================
+  // LOAD NOTIFICATIONS FROM SUPABASE
+  // ===================================================
+
+  const refreshNotifications = useCallback(async () => {
+    if (!user?.id) return [];
+
+    try {
+      const { data, error } = await supabase
+        .from("notifications")
+        .select("*")
+        .eq("recipient_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      const mapped = (data || []).map(mapDatabaseNotification);
+
+      setNotifications(mapped);
+
+      return mapped;
+    } catch (error) {
+      console.error("Unable to load notifications:", error);
+      return [];
+    }
+  }, [user?.id]);
+
+  // ===================================================
+  // LOAD ACCOUNT DATA AFTER LOGIN
+  // ===================================================
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    let cancelled = false;
+
+    const loadAccountData = async () => {
+      const [bookingResult, notificationResult] = await Promise.all([
+        supabase
+          .from("bookings")
+          .select("*")
+          .order("created_at", { ascending: false }),
+
+        supabase
+          .from("notifications")
+          .select("*")
+          .eq("recipient_id", user.id)
+          .order("created_at", { ascending: false }),
+      ]);
+
+      if (cancelled) return;
+
+      if (bookingResult.error) {
+        console.error("Booking loading failed:", bookingResult.error);
+      } else {
+        const mapped = await attachPhotoUrls(
+          bookingResult.data || []
+        );
+
+        const bookingsWithRatings =
+          await attachCustomerRatings(mapped);
+
+        if (!cancelled) {
+          setBookingsSafe(bookingsWithRatings);
+        }
+      }
+
+      if (notificationResult.error) {
+        console.error(
+          "Notification loading failed:",
+          notificationResult.error
+        );
+      } else if (!cancelled) {
+        setNotifications(
+          (notificationResult.data || []).map(
+            mapDatabaseNotification
+          )
+        );
+      }
+    };
+
+    loadAccountData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    user?.id,
+    attachPhotoUrls,
+    attachCustomerRatings,
+    setBookingsSafe,
+  ]);
+
+  // ===================================================
+  // SUPABASE REALTIME
+  // ===================================================
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    const channel = supabase
+      .channel(`homegenix-account-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "bookings",
+        },
+        () => {
+          refreshBookings();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "notifications",
+          filter: `recipient_id=eq.${user.id}`,
+        },
+        () => {
+          refreshNotifications();
+        }
+      )
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR") {
+          console.error("HOMEGENIX Realtime connection failed.");
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id, refreshBookings, refreshNotifications]);
+
+  // ===================================================
+  // ACCOUNT REGISTRATION
   // ===================================================
 
   const registerAccount = useCallback(async (accountData) => {
@@ -381,15 +695,12 @@ export function AppProvider({ children }) {
         message = "This email address is already registered.";
       }
 
-      return {
-        success: false,
-        message,
-      };
+      return { success: false, message };
     }
   }, []);
 
   // ===================================================
-  // LOGIN - SUPABASE
+  // LOGIN
   // ===================================================
 
   const loginAccount = useCallback(async (email, password) => {
@@ -439,7 +750,7 @@ export function AppProvider({ children }) {
   }, []);
 
   // ===================================================
-  // FORGOT PASSWORD - EMAIL RECOVERY
+  // FORGOT PASSWORD
   // ===================================================
 
   const resetPassword = useCallback(async (email) => {
@@ -455,13 +766,10 @@ export function AppProvider({ children }) {
     }
 
     try {
-      const { error } =
-        await supabase.auth.resetPasswordForEmail(
-          normalizedEmail,
-          {
-            redirectTo: window.location.origin,
-          }
-        );
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        normalizedEmail,
+        { redirectTo: window.location.origin }
+      );
 
       if (error) throw error;
 
@@ -483,7 +791,7 @@ export function AppProvider({ children }) {
   }, []);
 
   // ===================================================
-  // UPDATE PASSWORD AFTER EMAIL RECOVERY
+  // UPDATE PASSWORD
   // ===================================================
 
   const updatePassword = useCallback(async (newPassword) => {
@@ -497,9 +805,7 @@ export function AppProvider({ children }) {
     }
 
     try {
-      const { error } = await supabase.auth.updateUser({
-        password,
-      });
+      const { error } = await supabase.auth.updateUser({ password });
 
       if (error) throw error;
 
@@ -520,7 +826,7 @@ export function AppProvider({ children }) {
   }, []);
 
   // ===================================================
-  // SAVE CUSTOMER PROFILE - SUPABASE
+  // SAVE CUSTOMER PROFILE
   // ===================================================
 
   const saveUserProfile = useCallback(
@@ -564,7 +870,6 @@ export function AppProvider({ children }) {
           profile_address: String(profile.address || "").trim(),
         };
 
-        // Preserve an existing photo unless a new photo is supplied.
         if (profile.photo !== undefined) {
           updatedMetadata.profile_photo = profile.photo || "";
         }
@@ -631,10 +936,6 @@ export function AppProvider({ children }) {
     }
   }, [user]);
 
-  // ===================================================
-  // SAVE OTHER DATA
-  // ===================================================
-
   useEffect(() => {
     saveStorage(STORAGE_KEYS.mode, mode);
   }, [mode]);
@@ -652,7 +953,7 @@ export function AppProvider({ children }) {
   }, [favourites]);
 
   // ===================================================
-  // WORKER PROFILE HELPERS - HYBRID STORAGE
+  // SAVE WORKER PROFILE
   // ===================================================
 
   const saveWorkerProfile = useCallback(
@@ -680,12 +981,8 @@ export function AppProvider({ children }) {
 
         const isExistingLocalProfile =
           !isSupabaseProfile &&
-          Boolean(
-            currentProfile.profession ||
-            currentProfile.name
-          );
+          Boolean(currentProfile.profession || currentProfile.name);
 
-        // Existing demo profiles remain local.
         if (isExistingLocalProfile) {
           const localProfile = {
             ...currentProfile,
@@ -694,10 +991,7 @@ export function AppProvider({ children }) {
           };
 
           setUser((previousUser) => {
-            if (
-              !previousUser ||
-              previousUser.id !== user.id
-            ) {
+            if (!previousUser || previousUser.id !== user.id) {
               return previousUser;
             }
 
@@ -714,7 +1008,6 @@ export function AppProvider({ children }) {
           };
         }
 
-        // New profiles and existing Supabase profiles.
         const databaseProfile = {
           user_id: user.id,
           name: profile.name,
@@ -731,9 +1024,7 @@ export function AppProvider({ children }) {
 
         const { data, error } = await supabase
           .from("worker_profiles")
-          .upsert(databaseProfile, {
-            onConflict: "user_id",
-          })
+          .upsert(databaseProfile, { onConflict: "user_id" })
           .select()
           .single();
 
@@ -746,10 +1037,7 @@ export function AppProvider({ children }) {
         };
 
         setUser((previousUser) => {
-          if (
-            !previousUser ||
-            previousUser.id !== user.id
-          ) {
+          if (!previousUser || previousUser.id !== user.id) {
             return previousUser;
           }
 
@@ -778,9 +1066,10 @@ export function AppProvider({ children }) {
     [user]
   );
 
-  const getWorkerProfile = useCallback(() => {
-    return user?.workerProfile || null;
-  }, [user]);
+  const getWorkerProfile = useCallback(
+    () => user?.workerProfile || null,
+    [user]
+  );
 
   // ===================================================
   // ROLE-SPECIFIC NOTIFICATIONS
@@ -788,8 +1077,7 @@ export function AppProvider({ children }) {
 
   const getNotifications = useCallback(
     (role) => {
-      const selectedRole =
-        role === "worker" ? "worker" : "user";
+      const selectedRole = role === "worker" ? "worker" : "user";
 
       return notifications.filter(
         (item) => item.role === selectedRole
@@ -808,9 +1096,7 @@ export function AppProvider({ children }) {
             : "user";
 
       const newNotification = {
-        id: `${Date.now()}-${Math.floor(
-          Math.random() * 10000
-        )}`,
+        id: `${Date.now()}-${Math.floor(Math.random() * 10000)}`,
         title,
         message,
         role: selectedRole,
@@ -830,47 +1116,70 @@ export function AppProvider({ children }) {
   );
 
   const markNotificationRead = useCallback(
-    (id, role) => {
-      setNotifications((previous) =>
-        previous.map((notification) => {
-          if (notification.id !== id) return notification;
-
-          if (
-            role &&
-            notification.role !== role
-          ) {
-            return notification;
-          }
-
-          return {
-            ...notification,
-            read: true,
-          };
-        })
+    async (id, role) => {
+      const notification = notifications.find(
+        (item) => String(item.id) === String(id)
       );
+
+      if (!notification) return;
+
+      setNotifications((previous) =>
+        previous.map((item) =>
+          String(item.id) === String(id)
+            ? { ...item, read: true }
+            : item
+        )
+      );
+
+      if (notification.storageSource === "supabase") {
+        const { error } = await supabase
+          .from("notifications")
+          .update({ is_read: true })
+          .eq("id", id)
+          .eq("recipient_id", user?.id);
+
+        if (error) {
+          console.error("Unable to mark notification as read:", error);
+          refreshNotifications();
+        }
+      }
     },
-    []
+    [notifications, user?.id, refreshNotifications]
   );
 
   const markAllNotificationsRead = useCallback(
-    (role) => {
-      setNotifications((previous) =>
-        previous.map((notification) => {
-          if (
-            role &&
-            notification.role !== role
-          ) {
-            return notification;
-          }
+    async (role) => {
+      const selectedRole =
+        role === "worker" || role === "user" ? role : null;
 
-          return {
-            ...notification,
-            read: true,
-          };
-        })
+      setNotifications((previous) =>
+        previous.map((item) =>
+          !selectedRole || item.role === selectedRole
+            ? { ...item, read: true }
+            : item
+        )
       );
+
+      if (!user?.id) return;
+
+      let query = supabase
+        .from("notifications")
+        .update({ is_read: true })
+        .eq("recipient_id", user.id)
+        .eq("is_read", false);
+
+      if (selectedRole) {
+        query = query.eq("role", selectedRole);
+      }
+
+      const { error } = await query;
+
+      if (error) {
+        console.error("Unable to mark notifications as read:", error);
+        refreshNotifications();
+      }
     },
-    []
+    [user?.id, refreshNotifications]
   );
 
   const userNotifications = notifications.filter(
@@ -890,7 +1199,196 @@ export function AppProvider({ children }) {
   ).length;
 
   // ===================================================
-  // BOOKING MANAGEMENT
+  // DIRECT BOOKING - SUPABASE + STORAGE
+  // ===================================================
+
+  const createDirectBooking = useCallback(
+    async (bookingData) => {
+      const uploadedPaths = [];
+
+      try {
+        if (!user?.id) {
+          throw new Error("Please log in before booking a worker.");
+        }
+
+        if (!bookingData?.service) {
+          throw new Error("Please select a service.");
+        }
+
+        if (!bookingData.workerId || !bookingData.workerProfileId) {
+          throw new Error("Please select a registered worker.");
+        }
+
+        if (String(bookingData.workerId) === String(user.id)) {
+          throw new Error("You cannot book your own worker profile.");
+        }
+
+        const amount = Number(bookingData.amount);
+        const tip = Number(bookingData.tip);
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+          throw new Error("Please enter a valid booking amount.");
+        }
+
+        if (!Number.isFinite(tip) || tip < 0) {
+          throw new Error("Please enter a valid tip amount.");
+        }
+
+        const selectedPhotos = Array.isArray(bookingData.photos)
+          ? bookingData.photos
+          : [];
+
+        if (
+          selectedPhotos.length < 1 ||
+          selectedPhotos.length > MAX_PHOTOS
+        ) {
+          throw new Error("Please upload between 1 and 5 photos.");
+        }
+
+        const files = selectedPhotos.map(getPhotoFile);
+
+        if (files.some((file) => !file)) {
+          throw new Error(
+            "One or more photos are not available. Please select them again."
+          );
+        }
+
+        for (const file of files) {
+          if (!file.type?.startsWith("image/")) {
+            throw new Error("Only image files are allowed.");
+          }
+
+          if (file.size > MAX_PHOTO_SIZE) {
+            throw new Error("Each photo must be 5 MB or smaller.");
+          }
+        }
+
+        const { data: workerProfile, error: workerError } =
+          await supabase
+            .from("worker_profiles")
+            .select("id, user_id, name, profession, available")
+            .eq("id", bookingData.workerProfileId)
+            .eq("user_id", bookingData.workerId)
+            .maybeSingle();
+
+        if (workerError) throw workerError;
+
+        if (!workerProfile) {
+          throw new Error("This worker profile could not be found.");
+        }
+
+        if (!workerProfile.available) {
+          throw new Error(
+            "This worker is currently unavailable. Please select another worker."
+          );
+        }
+
+        const bookingId = createId();
+
+        const bookingCode = `HG${Date.now()}${Math.floor(
+          1000 + Math.random() * 9000
+        )}`;
+
+        for (let index = 0; index < files.length; index += 1) {
+          const file = files[index];
+
+          const safeName = file.name
+            .replace(/[^a-zA-Z0-9._-]/g, "_")
+            .slice(-80);
+
+          const fileName = `${index + 1}-${createId()}-${
+            safeName || "photo"
+          }`;
+
+          const path = `${user.id}/${bookingId}/${fileName}`;
+
+          const { error: uploadError } = await supabase.storage
+            .from(PHOTO_BUCKET)
+            .upload(path, file, {
+              cacheControl: "3600",
+              upsert: false,
+              contentType: file.type,
+            });
+
+          if (uploadError) throw uploadError;
+
+          uploadedPaths.push(path);
+        }
+
+        const insertData = {
+          id: bookingId,
+          booking_code: bookingCode,
+          customer_id: user.id,
+          worker_id: workerProfile.user_id,
+          worker_profile_id: workerProfile.id,
+          service: String(bookingData.service),
+          problem: String(bookingData.problem || ""),
+          location: String(bookingData.location || ""),
+          amount,
+          tip,
+          preferred_date: bookingData.date || null,
+          preferred_time: bookingData.time || "",
+          photo_paths: uploadedPaths,
+          status: "REQUESTED",
+          payment_status: "UNPAID",
+        };
+
+        const { data, error } = await supabase
+          .from("bookings")
+          .insert(insertData)
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        const [mappedBooking] = await attachPhotoUrls([data]);
+
+        setBookingsSafe((previous) => [
+          mappedBooking,
+          ...previous.filter((item) => item.id !== mappedBooking.id),
+        ]);
+
+        await refreshNotifications();
+
+        return {
+          success: true,
+          message: "Booking request sent successfully.",
+          booking: mappedBooking,
+        };
+      } catch (error) {
+        console.error("Direct booking failed:", error);
+
+        if (uploadedPaths.length > 0) {
+          const { error: cleanupError } = await supabase.storage
+            .from(PHOTO_BUCKET)
+            .remove(uploadedPaths);
+
+          if (cleanupError) {
+            console.error(
+              "Unable to clean up uploaded booking photos:",
+              cleanupError
+            );
+          }
+        }
+
+        return {
+          success: false,
+          message:
+            error?.message ||
+            "Unable to send your booking request. Please try again.",
+        };
+      }
+    },
+    [
+      user,
+      attachPhotoUrls,
+      setBookingsSafe,
+      refreshNotifications,
+    ]
+  );
+
+  // ===================================================
+  // LEGACY LOCAL BOOKING - RETAINED FOR EXISTING DEMO UI
   // ===================================================
 
   const addBooking = useCallback(
@@ -914,9 +1412,7 @@ export function AppProvider({ children }) {
 
       const newBooking = {
         ...booking,
-        id: `HG${Date.now()}${Math.floor(
-          Math.random() * 10000
-        )}`,
+        id: `HG${Date.now()}${Math.floor(Math.random() * 10000)}`,
         userId: user?.id || null,
         customer: user?.name || "Customer",
         worker: null,
@@ -976,7 +1472,7 @@ export function AppProvider({ children }) {
   );
 
   // ===================================================
-  // FIRST WORKER ACCEPTANCE
+  // LOCAL CACHE UPDATE AFTER SECURE RPC ACCEPTANCE
   // ===================================================
 
   const acceptBooking = useCallback(
@@ -987,33 +1483,23 @@ export function AppProvider({ children }) {
         (booking) => booking.id === id
       );
 
+      if (!currentBooking) return false;
+
       if (
-        !currentBooking ||
         currentBooking.status !== "REQUESTED" ||
-        currentBooking.workerId
+        (currentBooking.workerId &&
+          String(currentBooking.workerId) !== String(worker.id))
       ) {
         return false;
       }
 
       const now = new Date().toISOString();
 
-      setBookingsSafe((previous) => {
-        const booking = previous.find(
-          (item) => item.id === id
-        );
-
-        if (
-          !booking ||
-          booking.status !== "REQUESTED" ||
-          booking.workerId
-        ) {
-          return previous;
-        }
-
-        return previous.map((item) =>
-          item.id === id
+      setBookingsSafe((previous) =>
+        previous.map((booking) =>
+          booking.id === id
             ? {
-                ...item,
+                ...booking,
                 status: "ACCEPTED",
                 worker: {
                   id: worker.id,
@@ -1025,9 +1511,9 @@ export function AppProvider({ children }) {
                 updatedAt: now,
                 lastRejectedBy: null,
               }
-            : item
-        );
-      });
+            : booking
+        )
+      );
 
       return true;
     },
@@ -1035,7 +1521,475 @@ export function AppProvider({ children }) {
   );
 
   // ===================================================
-  // RESEND BOOKING
+  // WORKER ACCEPTS BOOKING
+  // ===================================================
+
+  const acceptWorkerBooking = useCallback(
+    async (bookingId) => {
+      if (!user?.id || !bookingId) {
+        return {
+          success: false,
+          message: "Please log in again or select a valid booking.",
+        };
+      }
+
+      try {
+        const { error } = await supabase.rpc(
+          "homegenix_accept_booking",
+          { p_booking_id: bookingId }
+        );
+
+        if (error) throw error;
+
+        await Promise.all([
+          refreshBookings(),
+          refreshNotifications(),
+        ]);
+
+        return {
+          success: true,
+          message: "Booking accepted successfully.",
+        };
+      } catch (error) {
+        console.error("Booking acceptance failed:", error);
+
+        return {
+          success: false,
+          message: error?.message || "Unable to accept this booking.",
+        };
+      }
+    },
+    [user?.id, refreshBookings, refreshNotifications]
+  );
+
+  // ===================================================
+  // WORKER REJECTS BOOKING
+  // ===================================================
+
+  const rejectWorkerBooking = useCallback(
+    async (bookingId) => {
+      if (!user?.id || !bookingId) {
+        return {
+          success: false,
+          message: "Please log in again or select a valid booking.",
+        };
+      }
+
+      try {
+        const { error } = await supabase.rpc(
+          "homegenix_reject_booking",
+          { p_booking_id: bookingId }
+        );
+
+        if (error) throw error;
+
+        await Promise.all([
+          refreshBookings(),
+          refreshNotifications(),
+        ]);
+
+        return {
+          success: true,
+          message: "Booking rejected successfully.",
+        };
+      } catch (error) {
+        console.error("Booking rejection failed:", error);
+
+        return {
+          success: false,
+          message: error?.message || "Unable to reject this booking.",
+        };
+      }
+    },
+    [user?.id, refreshBookings, refreshNotifications]
+  );
+
+  // ===================================================
+  // WORKER MARKS ARRIVAL
+  // ===================================================
+
+  const markWorkerArrived = useCallback(
+    async (bookingId) => {
+      if (!user?.id || !bookingId) {
+        return {
+          success: false,
+          message: "Please log in again or select a valid booking.",
+        };
+      }
+
+      try {
+        const { error } = await supabase.rpc(
+          "homegenix_mark_worker_arrived",
+          { p_booking_id: bookingId }
+        );
+
+        if (error) throw error;
+
+        await Promise.all([
+          refreshBookings(),
+          refreshNotifications(),
+        ]);
+
+        return {
+          success: true,
+          message: "Arrival marked. Waiting for customer confirmation.",
+        };
+      } catch (error) {
+        console.error("Worker arrival failed:", error);
+
+        return {
+          success: false,
+          message: error?.message || "Unable to mark arrival.",
+        };
+      }
+    },
+    [user?.id, refreshBookings, refreshNotifications]
+  );
+
+  // ===================================================
+  // CUSTOMER CONFIRMS WORKER ARRIVAL
+  // ===================================================
+
+  const confirmWorkerArrival = useCallback(
+    async (bookingId) => {
+      if (!user?.id) {
+        return {
+          success: false,
+          message: "Please log in again.",
+        };
+      }
+
+      if (!bookingId) {
+        return {
+          success: false,
+          message: "Invalid booking.",
+        };
+      }
+
+      try {
+        const { error } = await supabase.rpc(
+          "homegenix_confirm_worker_arrival",
+          {
+            p_booking_id: bookingId,
+          }
+        );
+
+        if (error) throw error;
+
+        await refreshBookings();
+
+        return {
+          success: true,
+          message: "Worker arrival confirmed successfully.",
+        };
+      } catch (error) {
+        console.error("Worker arrival confirmation failed:", error);
+
+        return {
+          success: false,
+          message:
+            error?.message ||
+            "Unable to confirm worker arrival. Please try again.",
+        };
+      }
+    },
+    [user?.id, refreshBookings]
+  );
+
+  // ===================================================
+  // CUSTOMER VERIFIES WORKER BOOKING CODE
+  // ===================================================
+
+  const verifyBookingCode = useCallback(
+    async (bookingId, code) => {
+      if (!user?.id) {
+        return {
+          success: false,
+          message: "Please log in again.",
+        };
+      }
+
+      if (!bookingId || !String(code || "").trim()) {
+        return {
+          success: false,
+          message: "Please enter the verification code.",
+        };
+      }
+
+      try {
+        const { error } = await supabase.rpc(
+          "homegenix_verify_booking_code",
+          {
+            p_booking_id: bookingId,
+            p_booking_code: String(code).trim(),
+          }
+        );
+
+        if (error) throw error;
+
+        await refreshBookings();
+        await refreshNotifications();
+
+        return {
+          success: true,
+          message: "Worker verified successfully.",
+        };
+      } catch (error) {
+        console.error("Booking code verification failed:", error);
+
+        return {
+          success: false,
+          message:
+            error?.message ||
+            "Incorrect verification code. Please try again.",
+        };
+      }
+    },
+    [user?.id, refreshBookings, refreshNotifications]
+  );
+
+  // ===================================================
+  // CUSTOMER CONFIRMS SERVICE STARTED
+  // ===================================================
+
+  const confirmCustomerServiceStarted = useCallback(
+    async (bookingId) => {
+      if (!user?.id) {
+        return {
+          success: false,
+          message: "Please log in again.",
+        };
+      }
+
+      if (!bookingId) {
+        return {
+          success: false,
+          message: "Invalid booking.",
+        };
+      }
+
+      try {
+        const { error } = await supabase.rpc(
+          "homegenix_customer_service_started",
+          {
+            p_booking_id: bookingId,
+          }
+        );
+
+        if (error) throw error;
+
+        await Promise.all([
+          refreshBookings(),
+          refreshNotifications(),
+        ]);
+
+        return {
+          success: true,
+          message: "Service-start confirmation sent successfully.",
+        };
+      } catch (error) {
+        console.error(
+          "Customer service-start confirmation failed:",
+          error
+        );
+
+        return {
+          success: false,
+          message:
+            error?.message ||
+            "Unable to confirm service started. Please try again.",
+        };
+      }
+    },
+    [user?.id, refreshBookings, refreshNotifications]
+  );
+
+  // ===================================================
+  // WORKER REQUESTS CUSTOMER AUTHORIZATION
+  // ===================================================
+
+  const requestWorkAuthorization = useCallback(
+    async (bookingId) => {
+      if (!user?.id || !bookingId) {
+        return {
+          success: false,
+          message: "Please log in again or select a valid booking.",
+        };
+      }
+
+      try {
+        const { error } = await supabase.rpc(
+          "homegenix_request_work_authorization",
+          { p_booking_id: bookingId }
+        );
+
+        if (error) throw error;
+
+        await Promise.all([
+          refreshBookings(),
+          refreshNotifications(),
+        ]);
+
+        return {
+          success: true,
+          message: "Authorization request sent to the customer.",
+        };
+      } catch (error) {
+        console.error("Authorization request failed:", error);
+
+        return {
+          success: false,
+          message:
+            error?.message ||
+            "Unable to request authorization. Please try again.",
+        };
+      }
+    },
+    [user?.id, refreshBookings, refreshNotifications]
+  );
+
+  // ===================================================
+  // WORKER STARTS VERIFIED SERVICE
+  // ===================================================
+
+  const startService = useCallback(
+    async (bookingId) => {
+      if (!user?.id || !bookingId) {
+        return {
+          success: false,
+          message: "Please log in again or select a valid booking.",
+        };
+      }
+
+      try {
+        const { error } = await supabase.rpc(
+          "homegenix_start_service",
+          { p_booking_id: bookingId }
+        );
+
+        if (error) throw error;
+
+        await Promise.all([
+          refreshBookings(),
+          refreshNotifications(),
+        ]);
+
+        return {
+          success: true,
+          message: "Service started successfully.",
+        };
+      } catch (error) {
+        console.error("Starting service failed:", error);
+
+        return {
+          success: false,
+          message:
+            error?.message ||
+            "Unable to start the service. Please try again.",
+        };
+      }
+    },
+    [user?.id, refreshBookings, refreshNotifications]
+  );
+
+  // ===================================================
+  // WORKER MARKS SERVICE COMPLETED
+  // ===================================================
+
+  const completeService = useCallback(
+    async (bookingId) => {
+      if (!user?.id || !bookingId) {
+        return {
+          success: false,
+          message: "Please log in again or select a valid booking.",
+        };
+      }
+
+      try {
+        const { error } = await supabase.rpc(
+          "homegenix_complete_service",
+          { p_booking_id: bookingId }
+        );
+
+        if (error) throw error;
+
+        await Promise.all([
+          refreshBookings(),
+          refreshNotifications(),
+        ]);
+
+        return {
+          success: true,
+          message: "Service marked as completed successfully.",
+        };
+      } catch (error) {
+        console.error("Completing service failed:", error);
+
+        return {
+          success: false,
+          message:
+            error?.message ||
+            "Unable to complete the service. Please try again.",
+        };
+      }
+    },
+    [user?.id, refreshBookings, refreshNotifications]
+  );
+
+  // ===================================================
+  // CUSTOMER SUBMITS BOOKING RATING
+  // ===================================================
+
+  const submitBookingRating = useCallback(
+    async (bookingId, rating, review = "") => {
+      if (!user?.id || !bookingId) {
+        return {
+          success: false,
+          message: "Please log in again.",
+        };
+      }
+
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+        return {
+          success: false,
+          message: "Please select a rating from 1 to 5.",
+        };
+      }
+
+      try {
+        const { error } = await supabase.rpc(
+          "homegenix_submit_booking_rating",
+          {
+            p_booking_id: bookingId,
+            p_rating: rating,
+            p_review: String(review || "").trim(),
+          }
+        );
+
+        if (error) throw error;
+
+        await refreshBookings();
+
+        return {
+          success: true,
+          message: "Thank you! Your rating has been submitted.",
+        };
+      } catch (error) {
+        console.error("Booking rating submission failed:", error);
+
+        return {
+          success: false,
+          message:
+            error?.message ||
+            "Unable to submit your rating. Please try again.",
+        };
+      }
+    },
+    [user?.id, refreshBookings]
+  );
+
+  // ===================================================
+  // RESEND BOOKING - LEGACY LOCAL FUNCTION
   // ===================================================
 
   const resendBooking = useCallback(
@@ -1059,9 +2013,7 @@ export function AppProvider({ children }) {
 
       if (
         !currentBooking ||
-        !["REQUESTED", "REJECTED"].includes(
-          currentBooking.status
-        )
+        !["REQUESTED", "REJECTED"].includes(currentBooking.status)
       ) {
         return false;
       }
@@ -1073,9 +2025,7 @@ export function AppProvider({ children }) {
           if (booking.id !== id) return booking;
 
           if (
-            !["REQUESTED", "REJECTED"].includes(
-              booking.status
-            )
+            !["REQUESTED", "REJECTED"].includes(booking.status)
           ) {
             return booking;
           }
@@ -1105,9 +2055,7 @@ export function AppProvider({ children }) {
   // ===================================================
 
   const toggleFavourite = useCallback((workerId) => {
-    if (workerId === undefined || workerId === null) {
-      return;
-    }
+    if (workerId === undefined || workerId === null) return;
 
     setFavourites((previous) =>
       previous.includes(workerId)
@@ -1122,7 +2070,7 @@ export function AppProvider({ children }) {
   );
 
   // ===================================================
-  // LOGOUT - SUPABASE
+  // LOGOUT
   // ===================================================
 
   const logout = useCallback(async () => {
@@ -1134,12 +2082,16 @@ export function AppProvider({ children }) {
       setUser(null);
       setMode(null);
       setFavourites([]);
+      setBookingsSafe([]);
+      setNotifications([]);
 
       try {
         localStorage.removeItem(STORAGE_KEYS.user);
         localStorage.removeItem(STORAGE_KEYS.workerProfile);
         localStorage.removeItem(STORAGE_KEYS.mode);
         localStorage.removeItem(STORAGE_KEYS.favourites);
+        localStorage.removeItem(STORAGE_KEYS.bookings);
+        localStorage.removeItem(STORAGE_KEYS.notifications);
       } catch (storageError) {
         console.error("Unable to clear account data:", storageError);
       }
@@ -1156,7 +2108,7 @@ export function AppProvider({ children }) {
         message: error?.message || "Unable to log out.",
       };
     }
-  }, []);
+  }, [setBookingsSafe]);
 
   // ===================================================
   // CONTEXT VALUE
@@ -1172,7 +2124,6 @@ export function AppProvider({ children }) {
     resetPassword,
     updatePassword,
 
-    // Customer profile persistence
     saveUserProfile,
 
     mode,
@@ -1186,13 +2137,26 @@ export function AppProvider({ children }) {
     setBookings: setBookingsSafe,
 
     addBooking,
+    createDirectBooking,
     updateBooking,
     acceptBooking,
+    acceptWorkerBooking,
+    rejectWorkerBooking,
+    markWorkerArrived,
+    confirmWorkerArrival,
+    verifyBookingCode,
+    confirmCustomerServiceStarted,
+    requestWorkAuthorization,
+    startService,
+    completeService,
+    submitBookingRating,
     resendBooking,
+    refreshBookings,
 
     notifications,
     setNotifications,
     getNotifications,
+    refreshNotifications,
 
     userNotifications,
     workerNotifications,
@@ -1218,17 +2182,11 @@ export function AppProvider({ children }) {
   );
 }
 
-// =====================================================
-// CUSTOM HOOK
-// =====================================================
-
 export function useApp() {
   const context = useContext(AppContext);
 
   if (!context) {
-    throw new Error(
-      "useApp must be used inside AppProvider"
-    );
+    throw new Error("useApp must be used inside AppProvider");
   }
 
   return context;
