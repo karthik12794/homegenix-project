@@ -101,10 +101,7 @@ export default function UserDashboard() {
   const [supportMessage, setSupportMessage] = useState("");
   const [supportSubject, setSupportSubject] = useState("General enquiry");
 
-  // =====================================================
   // WORKER DIRECTORY
-  // =====================================================
-
   const allWorkers = useMemo(() => {
     const directory = [...workers];
 
@@ -158,10 +155,7 @@ export default function UserDashboard() {
     return directory;
   }, [user]);
 
-  // =====================================================
   // CUSTOMER BOOKINGS
-  // =====================================================
-
   const userBookings = useMemo(() => {
     const userIdentities = [
       user?.id,
@@ -218,10 +212,7 @@ export default function UserDashboard() {
       ["COMPLETED", "CLOSED"].includes(booking.status)
   ).length;
 
-  // =====================================================
   // PROFESSION PAGINATION
-  // =====================================================
-
   const totalProfessionPages = Math.ceil(
     services.length / PAGE_SIZE
   );
@@ -231,10 +222,7 @@ export default function UserDashboard() {
     professionPage * PAGE_SIZE + PAGE_SIZE
   );
 
-  // =====================================================
   // EMPLOYEES FOR SELECTED PROFESSION
-  // =====================================================
-
   const professionWorkers = useMemo(() => {
     if (!selectedProfession) return [];
 
@@ -311,10 +299,7 @@ export default function UserDashboard() {
     showAvailableOnly,
   ]);
 
-  // =====================================================
   // SIDEBAR
-  // =====================================================
-
   const toggleSidebar = () => {
     setSidebarOpen((previous) => !previous);
   };
@@ -323,10 +308,7 @@ export default function UserDashboard() {
     setSidebarOpen(false);
   };
 
-  // =====================================================
   // OPEN PROFESSION
-  // =====================================================
-
   const openProfession = (service) => {
     setSelectedProfession(service);
     setEmployeeSearch("");
@@ -343,10 +325,7 @@ export default function UserDashboard() {
     });
   };
 
-  // =====================================================
   // RETURN HOME
-  // =====================================================
-
   const goHome = () => {
     setCurrentView("home");
     setSelectedProfession(null);
@@ -359,10 +338,7 @@ export default function UserDashboard() {
     });
   };
 
-  // =====================================================
   // RESET FILTERS
-  // =====================================================
-
   const resetEmployeeFilters = () => {
     setEmployeeSearch("");
     setDistance("all");
@@ -370,10 +346,7 @@ export default function UserDashboard() {
     setShowAvailableOnly(false);
   };
 
-  // =====================================================
   // BOOKING
-  // =====================================================
-
   const handleBooking = async (bookingData) => {
     const serviceName =
       typeof bookingData.service === "string"
@@ -426,10 +399,7 @@ export default function UserDashboard() {
     return createdBooking;
   };
 
-  // =====================================================
   // BOOK A PARTICULAR EMPLOYEE
-  // =====================================================
-
   const bookSelectedWorker = (worker) => {
     if (!worker.available) return;
 
@@ -441,10 +411,7 @@ export default function UserDashboard() {
     });
   };
 
-  // =====================================================
   // CUSTOMER PROFILE
-  // =====================================================
-
   const handleProfileSave = (updatedProfile) => {
     setUser((previous) => ({
       ...previous,
@@ -460,19 +427,13 @@ export default function UserDashboard() {
     setShowProfile(false);
   };
 
-  // =====================================================
   // SWITCH MODE
-  // =====================================================
-
   const switchMode = () => {
     setMode(null);
     navigate("/mode-selection");
   };
 
-  // =====================================================
   // LOGOUT
-  // =====================================================
-
   const handleLogout = async () => {
     try {
       await logout();
@@ -483,10 +444,7 @@ export default function UserDashboard() {
     }
   };
 
-  // =====================================================
   // SUPPORT EMAIL
-  // =====================================================
-
   const sendSupportEmail = (event) => {
     event.preventDefault();
 
@@ -509,10 +467,7 @@ export default function UserDashboard() {
       `mailto:kandimallakarthik4@gmail.com?subject=${subject}&body=${body}`;
   };
 
-  // =====================================================
   // SIDEBAR NAVIGATION
-  // =====================================================
-
   const handleSidebarNavigation = (page) => {
     closeSidebar();
 
@@ -529,22 +484,14 @@ export default function UserDashboard() {
     } else if (page === "profile") {
       navigate("/user/profile");
     } else if (page === "workers") {
-      setCurrentView("home");
-
-      setTimeout(() => {
-        document.getElementById("hg-professions")?.scrollIntoView({
-          behavior: "smooth",
-        });
-      }, 100);
+      // MODIFIED: Open the separate Explore Workers page
+      navigate("/user/workers");
     } else if (page === "history") {
       navigate("/user/history");
     }
   };
 
-  // =====================================================
   // RENDER
-  // =====================================================
-
   return (
     <div
       className={`dashboard-layout hg-customer-dashboard ${

@@ -1,5 +1,7 @@
 
+import { useState } from "react";
 import { motion } from "framer-motion";
+
 import {
   Star,
   MapPin,
@@ -9,6 +11,7 @@ import {
   ArrowUpRight,
   Clock3,
 } from "lucide-react";
+
 import { useApp } from "../context/AppContext";
 
 export default function WorkerCard({ worker, onBook }) {
@@ -16,11 +19,24 @@ export default function WorkerCard({ worker, onBook }) {
 
   const favourite = favourites.includes(worker.id);
 
-  const initials = worker.name
+  const [imageFailed, setImageFailed] = useState(false);
+
+  const initials = (worker.name || "HG")
     .split(" ")
     .slice(0, 2)
     .map((part) => part.charAt(0).toUpperCase())
     .join("");
+
+  // Supports commonly used worker photo property names.
+  const photoUrl =
+    worker.photo ||
+    worker.image ||
+    worker.avatar ||
+    worker.profileImage ||
+    worker.profile_photo ||
+    "";
+
+  const showPhoto = Boolean(photoUrl) && !imageFailed;
 
   return (
     <motion.article
@@ -59,8 +75,35 @@ export default function WorkerCard({ worker, onBook }) {
       </div>
 
       <div className="hg-worker-profile">
-        <div className="hg-worker-avatar">
-          <span>{initials}</span>
+        <div
+          className="hg-worker-avatar"
+          style={{
+            position: "relative",
+            overflow: "hidden",
+            flexShrink: 0,
+          }}
+        >
+          {showPhoto && (
+            <img
+              src={photoUrl}
+              alt={`${worker.name || "Worker"} profile`}
+              loading="lazy"
+              onError={() => setImageFailed(true)}
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                borderRadius: "inherit",
+              }}
+            />
+          )}
+
+          {!showPhoto && (
+            <span>{initials}</span>
+          )}
+
           <span className="hg-worker-avatar-check">
             <CheckCircle2 size={15} />
           </span>
@@ -104,7 +147,9 @@ export default function WorkerCard({ worker, onBook }) {
         {worker.location || "Nearby"}
         <span className="hg-worker-location-separator">·</span>
         <Clock3 size={13} />
-        {worker.available ? "Ready for requests" : "Not accepting requests"}
+        {worker.available
+          ? "Ready for requests"
+          : "Not accepting requests"}
       </div>
 
       <motion.button
@@ -118,6 +163,7 @@ export default function WorkerCard({ worker, onBook }) {
         <span>
           {worker.available ? "Book Now" : "Currently Unavailable"}
         </span>
+
         {worker.available && <ArrowUpRight size={18} />}
       </motion.button>
     </motion.article>
