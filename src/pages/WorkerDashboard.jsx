@@ -20,7 +20,7 @@ import { useApp } from "../context/AppContext";
 import Navbar from "../components/Navbar";
 import Sidebar from "../components/Sidebar";
 import BookingCard from "../components/BookingCard";
-import NotificationPanel from "../components/NotificationPanel";
+import WorkerNotifications from "../components/WorkerNotifications";
 
 const ACTIVE_STATUSES = [
   "ACCEPTED",
@@ -1072,8 +1072,7 @@ export default function WorkerDashboard() {
       </main>
 
       {showNotifications && (
-        <NotificationPanel
-          mode="worker"
+        <WorkerNotifications
           onClose={() => setShowNotifications(false)}
         />
       )}

@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 
 import { useApp } from "../context/AppContext";
-import NotificationPanel from "../components/NotificationPanel";
+import WorkerNotifications from "../components/WorkerNotifications";
 
 const initialProfessions = [
   "Electrician",
