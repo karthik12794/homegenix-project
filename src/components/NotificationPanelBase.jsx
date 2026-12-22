@@ -14,36 +14,26 @@ import {
 
 import { useApp } from "../context/AppContext";
 
-export default function NotificationPanel({
-  onClose,
-  mode = "user",
-}) {
+export default function NotificationPanelBase({ onClose, role }) {
   const {
     getNotifications,
     markNotificationRead,
     markAllNotificationsRead,
   } = useApp();
 
-  // Keep customer and worker notifications separate.
-  const notificationRole =
-    mode === "worker" ? "worker" : "user";
-
+  const notificationRole = role === "worker" ? "worker" : "user";
   const notifications = getNotifications(notificationRole);
 
   const unreadCount = notifications.filter(
     (item) => !item.read
   ).length;
 
-  // CLOSE WITH ESCAPE AND LOCK BACKGROUND SCROLL
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
-
     document.body.style.overflow = "hidden";
 
     const handleKeyDown = (event) => {
-      if (event.key === "Escape") {
-        onClose?.();
-      }
+      if (event.key === "Escape") onClose?.();
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -82,16 +72,12 @@ export default function NotificationPanel({
           border-radius: 24px;
           color: #edf6ff;
           background:
-            radial-gradient(
-              circle at 100% 0%,
-              rgba(49, 133, 255, 0.16),
-              transparent 38%
-            ),
+            radial-gradient(circle at 100% 0%, rgba(49,133,255,0.16), transparent 38%),
             linear-gradient(145deg, #142a49, #0c1b32 75%);
           box-shadow:
             0 0 0 1px rgba(255,255,255,0.04),
             0 25px 90px rgba(0,0,0,0.65),
-            0 0 35px rgba(45, 139, 255, 0.18);
+            0 0 35px rgba(45,139,255,0.18);
         }
 
         .hg-notification-header {
@@ -433,7 +419,6 @@ export default function NotificationPanel({
           }}
           onMouseDown={(event) => event.stopPropagation()}
         >
-          {/* HEADER */}
           <div className="hg-notification-header">
             <div className="hg-notification-heading">
               <div className="hg-notification-icon">
@@ -464,7 +449,6 @@ export default function NotificationPanel({
             </button>
           </div>
 
-          {/* TOOLBAR */}
           <div className="hg-notification-toolbar">
             <span>
               <Sparkles size={14} />
@@ -483,7 +467,6 @@ export default function NotificationPanel({
             </button>
           </div>
 
-          {/* NOTIFICATION LIST */}
           <div className="hg-notification-list">
             {notifications.length === 0 ? (
               <div className="hg-notification-empty">
@@ -547,7 +530,6 @@ export default function NotificationPanel({
             )}
           </div>
 
-          {/* FOOTER */}
           <div className="hg-notification-footer">
             HOMEGENIX · KEEPING YOU UPDATED
           </div>

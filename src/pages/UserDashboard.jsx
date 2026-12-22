@@ -39,7 +39,7 @@ import BookingCard from "../components/BookingCard";
 import LocationFilter from "../components/LocationFilter";
 import BookingModal from "../components/BookingModal";
 import ProfileModal from "../components/ProfileModal";
-import NotificationPanel from "../components/NotificationPanel";
+import UserNotifications from "../components/UserNotifications";
 
 const PAGE_SIZE = 8;
 const SIDEBAR_WIDTH = 250;
@@ -1626,8 +1626,7 @@ export default function UserDashboard() {
 
       {/* CUSTOMER NOTIFICATIONS */}
       {showNotifications && (
-        <NotificationPanel
-          mode="user"
+        <UserNotifications
           onClose={() => setShowNotifications(false)}
         />
       )}
