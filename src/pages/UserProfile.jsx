@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 
@@ -16,14 +16,97 @@ import {
   Sparkles,
   ShieldCheck,
   User,
-  AtSign,
 } from "lucide-react";
 
 import { useApp } from "../context/AppContext";
+import { supabase } from "../lib/supabase";
+
+const BUCKET_NAME = "profile-photos";
+const MAX_UPLOAD_SIZE = 48 * 1024;
+
+async function compressProfilePhoto(file) {
+  const image = new Image();
+  const imageUrl = URL.createObjectURL(file);
+
+  try {
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = reject;
+      image.src = imageUrl;
+    });
+
+    const canvas = document.createElement("canvas");
+    const maxDimension = 500;
+
+    let width = image.naturalWidth;
+    let height = image.naturalHeight;
+
+    const scale = Math.min(
+      1,
+      maxDimension / Math.max(width, height)
+    );
+
+    width = Math.round(width * scale);
+    height = Math.round(height * scale);
+
+    canvas.width = width;
+    canvas.height = height;
+
+    const context = canvas.getContext("2d");
+
+    if (!context) {
+      throw new Error("Unable to process this image.");
+    }
+
+    context.drawImage(image, 0, 0, width, height);
+
+    let quality = 0.85;
+    let blob = null;
+
+    while (quality >= 0.2) {
+      blob = await new Promise((resolve) => {
+        canvas.toBlob(resolve, "image/jpeg", quality);
+      });
+
+      if (blob && blob.size <= MAX_UPLOAD_SIZE) {
+        return blob;
+      }
+
+      quality -= 0.1;
+    }
+
+    // If necessary, reduce the dimensions further.
+    canvas.width = Math.round(width * 0.7);
+    canvas.height = Math.round(height * 0.7);
+
+    context.drawImage(
+      image,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+
+    blob = await new Promise((resolve) => {
+      canvas.toBlob(resolve, "image/jpeg", 0.25);
+    });
+
+    if (!blob || blob.size > MAX_UPLOAD_SIZE) {
+      throw new Error(
+        "This photo cannot fit within the 50 KB storage limit. Please choose another photo."
+      );
+    }
+
+    return blob;
+  } finally {
+    URL.revokeObjectURL(imageUrl);
+  }
+}
 
 export default function UserProfile() {
   const navigate = useNavigate();
-  const { user, setUser, addNotification } = useApp();
+
+  const { user, saveUserProfile, addNotification } = useApp();
 
   const [form, setForm] = useState({
     name: user?.name || "",
@@ -34,9 +117,28 @@ export default function UserProfile() {
   });
 
   const [photo, setPhoto] = useState(user?.photo || "");
+  const [photoBlob, setPhotoBlob] = useState(null);
+
   const [saving, setSaving] = useState(false);
+  const [compressing, setCompressing] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  // Load account details when the logged-in account changes.
+  useEffect(() => {
+    setForm({
+      name: user?.name || "",
+      phone: user?.phone || "",
+      email: user?.email || "",
+      dob: user?.dob || "",
+      address: user?.address || "",
+    });
+
+    setPhoto(user?.photo || "");
+    setPhotoBlob(null);
+    setError("");
+    setMessage("");
+  }, [user?.id]);
 
   const updateField = (event) => {
     const { name, value } = event.target;
@@ -50,8 +152,8 @@ export default function UserProfile() {
     setMessage("");
   };
 
-  // PROFILE PHOTO UPLOAD
-  const updatePhoto = (event) => {
+  // Compress selected image to fit the existing 50 KB bucket limit.
+  const updatePhoto = async (event) => {
     const file = event.target.files?.[0];
 
     if (!file) return;
@@ -63,31 +165,78 @@ export default function UserProfile() {
     }
 
     if (file.size > 2 * 1024 * 1024) {
-      setError("Profile photo must be smaller than 2 MB.");
+      setError("Please select an image smaller than 2 MB.");
       event.target.value = "";
       return;
     }
 
-    const reader = new FileReader();
+    setCompressing(true);
+    setError("");
+    setMessage("");
 
-    reader.onload = () => {
-      setPhoto(reader.result);
-      setError("");
-      setMessage("");
-    };
+    try {
+      const compressedBlob = await compressProfilePhoto(file);
 
-    reader.onerror = () => {
-      setError("Unable to read this image. Please try another one.");
-    };
+      const previewUrl = URL.createObjectURL(compressedBlob);
 
-    reader.readAsDataURL(file);
+      setPhoto((previous) => {
+        if (previous?.startsWith("blob:")) {
+          URL.revokeObjectURL(previous);
+        }
+
+        return previewUrl;
+      });
+
+      setPhotoBlob(compressedBlob);
+    } catch (err) {
+      console.error("Photo compression error:", err);
+      setError(
+        err.message || "Unable to process this photo. Please try another one."
+      );
+    } finally {
+      setCompressing(false);
+      event.target.value = "";
+    }
   };
 
-  // SAVE PROFILE
+  // Upload the compressed image to the logged-in user's folder.
+  const uploadProfilePhoto = async () => {
+    if (!photoBlob) return photo;
+
+    if (!user?.id) {
+      throw new Error("Please log in again before uploading your photo.");
+    }
+
+    const filePath = `${user.id}/profile-${Date.now()}.jpg`;
+
+    const { error: uploadError } = await supabase.storage
+      .from(BUCKET_NAME)
+      .upload(filePath, photoBlob, {
+        contentType: "image/jpeg",
+        cacheControl: "3600",
+        upsert: false,
+      });
+
+    if (uploadError) {
+      throw uploadError;
+    }
+
+    const { data } = supabase.storage
+      .from(BUCKET_NAME)
+      .getPublicUrl(filePath);
+
+    if (!data?.publicUrl) {
+      throw new Error("Unable to get the uploaded photo URL.");
+    }
+
+    return data.publicUrl;
+  };
+
+  // SAVE PROFILE PERMANENTLY
   const saveProfile = async (event) => {
     event.preventDefault();
 
-    if (saving) return;
+    if (saving || compressing) return;
 
     const cleanName = form.name.trim();
     const cleanPhone = form.phone.trim();
@@ -125,29 +274,60 @@ export default function UserProfile() {
       }
     }
 
+    if (!user?.id) {
+      setError("Your account session is unavailable. Please log in again.");
+      return;
+    }
+
     setSaving(true);
     setError("");
     setMessage("");
 
     try {
-      setUser((previous) => ({
-        ...previous,
+      let savedPhoto = photo;
+
+      if (photoBlob) {
+        savedPhoto = await uploadProfilePhoto();
+      }
+
+      const result = await saveUserProfile({
         name: cleanName,
         phone: cleanPhone,
         email: cleanEmail,
         dob: form.dob,
         address: cleanAddress,
-        photo,
-      }));
+        photo: savedPhoto || "",
+      });
+
+      if (!result?.success) {
+        throw new Error(
+          result?.message || "Unable to save your profile."
+        );
+      }
+
+      setPhoto(savedPhoto || "");
+      setPhotoBlob(null);
+
+      setForm({
+        name: cleanName,
+        phone: cleanPhone,
+        email: cleanEmail,
+        dob: form.dob,
+        address: cleanAddress,
+      });
 
       addNotification(
         "Profile updated",
         "Your personal profile information has been updated."
       );
 
-      setMessage("Your profile has been updated successfully.");
-    } catch {
-      setError("Unable to update your profile. Please try again.");
+      setMessage("Your profile has been saved successfully.");
+    } catch (err) {
+      console.error("Profile save error:", err);
+
+      setError(
+        err?.message || "Unable to update your profile. Please try again."
+      );
     } finally {
       setSaving(false);
     }
@@ -155,7 +335,6 @@ export default function UserProfile() {
 
   return (
     <div className="hg-profile-page">
-
       <style>{`
         .hg-profile-page {
           min-height: 100vh;
@@ -260,8 +439,6 @@ export default function UserProfile() {
           line-height: 1.7;
         }
 
-        /* MAIN CARD */
-
         .hg-profile-card {
           display: grid;
           grid-template-columns: 285px minmax(0, 1fr);
@@ -275,8 +452,6 @@ export default function UserProfile() {
             inset 0 1px rgba(255,255,255,0.04);
           backdrop-filter: blur(18px);
         }
-
-        /* LEFT PROFILE SECTION */
 
         .hg-profile-sidebar {
           position: relative;
@@ -396,8 +571,6 @@ export default function UserProfile() {
           line-height: 1.7;
         }
 
-        /* RIGHT FORM */
-
         .hg-profile-form-area {
           min-width: 0;
           padding: 36px 38px;
@@ -494,8 +667,6 @@ export default function UserProfile() {
           color-scheme: dark;
         }
 
-        /* FEEDBACK */
-
         .hg-profile-feedback {
           display: flex;
           align-items: flex-start;
@@ -518,8 +689,6 @@ export default function UserProfile() {
           color: #8aebc3;
           background: rgba(46,190,133,0.10);
         }
-
-        /* SAVE BUTTON */
 
         .hg-profile-actions {
           display: flex;
@@ -578,8 +747,6 @@ export default function UserProfile() {
           opacity: 0.65;
           cursor: wait;
         }
-
-        /* RESPONSIVE */
 
         @media (max-width: 760px) {
           .hg-profile-page {
@@ -650,7 +817,6 @@ export default function UserProfile() {
           ease: [0.22, 1, 0.36, 1],
         }}
       >
-        {/* BACK BUTTON */}
         <motion.button
           type="button"
           className="hg-profile-back"
@@ -662,7 +828,6 @@ export default function UserProfile() {
           Back to Dashboard
         </motion.button>
 
-        {/* PAGE HEADING */}
         <div className="hg-profile-heading">
           <span className="hg-profile-eyebrow">
             <Sparkles size={15} />
@@ -677,15 +842,12 @@ export default function UserProfile() {
           </p>
         </div>
 
-        {/* PROFILE CARD */}
         <motion.div
           className="hg-profile-card"
           initial={{ opacity: 0, y: 25 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.15, duration: 0.55 }}
         >
-
-          {/* LEFT PROFILE PHOTO AREA */}
           <aside className="hg-profile-sidebar">
             <div className="hg-profile-avatar-wrap">
               <div className="hg-profile-avatar-ring" />
@@ -709,6 +871,7 @@ export default function UserProfile() {
                   accept="image/png,image/jpeg,image/webp"
                   hidden
                   onChange={updatePhoto}
+                  disabled={compressing || saving}
                 />
               </label>
             </div>
@@ -725,13 +888,16 @@ export default function UserProfile() {
             <div className="hg-profile-photo-hint">
               <Camera size={15} />
               <br />
-              Upload a profile photograph.
+              {compressing
+                ? "Optimizing your photo..."
+                : "Upload a profile photograph."}
               <br />
               PNG, JPG or WEBP · Maximum 2 MB
+              <br />
+              <span>Optimized for your 50 KB storage limit.</span>
             </div>
           </aside>
 
-          {/* RIGHT FORM AREA */}
           <section className="hg-profile-form-area">
             <div className="hg-profile-form-title">
               <h3>Personal Information</h3>
@@ -740,8 +906,6 @@ export default function UserProfile() {
 
             <form onSubmit={saveProfile}>
               <div className="hg-profile-fields">
-
-                {/* FULL NAME */}
                 <div className="hg-profile-field">
                   <label htmlFor="hg-user-name">
                     <User size={15} />
@@ -762,7 +926,6 @@ export default function UserProfile() {
                   </div>
                 </div>
 
-                {/* PHONE */}
                 <div className="hg-profile-field">
                   <label htmlFor="hg-user-phone">
                     <Phone size={15} />
@@ -783,7 +946,6 @@ export default function UserProfile() {
                   </div>
                 </div>
 
-                {/* EMAIL */}
                 <div className="hg-profile-field full">
                   <label htmlFor="hg-user-email">
                     <Mail size={15} />
@@ -803,7 +965,6 @@ export default function UserProfile() {
                   </div>
                 </div>
 
-                {/* DOB */}
                 <div className="hg-profile-field">
                   <label htmlFor="hg-user-dob">
                     <CalendarDays size={15} />
@@ -821,7 +982,6 @@ export default function UserProfile() {
                   </div>
                 </div>
 
-                {/* ADDRESS */}
                 <div className="hg-profile-field full">
                   <label htmlFor="hg-user-address">
                     <MapPin size={15} />
@@ -842,7 +1002,6 @@ export default function UserProfile() {
                 </div>
               </div>
 
-              {/* ERROR */}
               {error && (
                 <motion.div
                   className="hg-profile-feedback error"
@@ -853,7 +1012,6 @@ export default function UserProfile() {
                 </motion.div>
               )}
 
-              {/* SUCCESS */}
               {message && (
                 <motion.div
                   className="hg-profile-feedback success"
@@ -865,7 +1023,6 @@ export default function UserProfile() {
                 </motion.div>
               )}
 
-              {/* ACTIONS */}
               <div className="hg-profile-actions">
                 <div className="hg-profile-security-note">
                   <ShieldCheck size={15} />
@@ -875,7 +1032,7 @@ export default function UserProfile() {
                 <motion.button
                   type="submit"
                   className="hg-profile-save"
-                  disabled={saving}
+                  disabled={saving || compressing}
                   whileHover={{ y: -2 }}
                   whileTap={{ scale: 0.97 }}
                 >
@@ -883,6 +1040,11 @@ export default function UserProfile() {
                     <>
                       <Save size={17} />
                       Saving...
+                    </>
+                  ) : compressing ? (
+                    <>
+                      <Camera size={17} />
+                      Processing photo...
                     </>
                   ) : (
                     <>
