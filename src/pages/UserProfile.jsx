@@ -75,7 +75,6 @@ async function compressProfilePhoto(file) {
       quality -= 0.1;
     }
 
-    // If necessary, reduce the dimensions further.
     canvas.width = Math.round(width * 0.7);
     canvas.height = Math.round(height * 0.7);
 
@@ -124,7 +123,7 @@ export default function UserProfile() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  // Load account details when the logged-in account changes.
+  // Reload profile fields when authenticated account data changes.
   useEffect(() => {
     setForm({
       name: user?.name || "",
@@ -138,7 +137,15 @@ export default function UserProfile() {
     setPhotoBlob(null);
     setError("");
     setMessage("");
-  }, [user?.id]);
+  }, [
+    user?.id,
+    user?.name,
+    user?.phone,
+    user?.email,
+    user?.dob,
+    user?.address,
+    user?.photo,
+  ]);
 
   const updateField = (event) => {
     const { name, value } = event.target;
@@ -176,7 +183,6 @@ export default function UserProfile() {
 
     try {
       const compressedBlob = await compressProfilePhoto(file);
-
       const previewUrl = URL.createObjectURL(compressedBlob);
 
       setPhoto((previous) => {
@@ -190,8 +196,10 @@ export default function UserProfile() {
       setPhotoBlob(compressedBlob);
     } catch (err) {
       console.error("Photo compression error:", err);
+
       setError(
-        err.message || "Unable to process this photo. Please try another one."
+        err.message ||
+          "Unable to process this photo. Please try another one."
       );
     } finally {
       setCompressing(false);
@@ -204,7 +212,9 @@ export default function UserProfile() {
     if (!photoBlob) return photo;
 
     if (!user?.id) {
-      throw new Error("Please log in again before uploading your photo.");
+      throw new Error(
+        "Please log in again before uploading your photo."
+      );
     }
 
     const filePath = `${user.id}/profile-${Date.now()}.jpg`;
@@ -232,7 +242,7 @@ export default function UserProfile() {
     return data.publicUrl;
   };
 
-  // SAVE PROFILE PERMANENTLY
+  // Save profile permanently in Supabase Auth metadata.
   const saveProfile = async (event) => {
     event.preventDefault();
 
@@ -275,7 +285,9 @@ export default function UserProfile() {
     }
 
     if (!user?.id) {
-      setError("Your account session is unavailable. Please log in again.");
+      setError(
+        "Your account session is unavailable. Please log in again."
+      );
       return;
     }
 
@@ -326,7 +338,8 @@ export default function UserProfile() {
       console.error("Profile save error:", err);
 
       setError(
-        err?.message || "Unable to update your profile. Please try again."
+        err?.message ||
+          "Unable to update your profile. Please try again."
       );
     } finally {
       setSaving(false);
