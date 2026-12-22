@@ -98,15 +98,33 @@ const prepareAuthUser = (authUser) => {
       ? savedWorkerData.profile
       : null;
 
+  const metadata = authUser.user_metadata || {};
+
   return {
     id: authUser.id,
-    email: authUser.email || "",
+
+    email:
+      metadata.profile_email ||
+      authUser.email ||
+      "",
+
     name:
-      authUser.user_metadata?.full_name ||
-      authUser.user_metadata?.name ||
+      metadata.full_name ||
+      metadata.name ||
       authUser.email?.split("@")[0] ||
       "HOMEGENIX User",
-    phone: authUser.phone || "",
+
+    phone:
+      metadata.profile_phone ||
+      authUser.phone ||
+      "",
+
+    dob: metadata.profile_dob || "",
+
+    address: metadata.profile_address || "",
+
+    photo: metadata.profile_photo || "",
+
     workerProfile,
   };
 };
@@ -242,8 +260,6 @@ export function AppProvider({ children }) {
   useEffect(() => {
     if (!user?.id) return;
 
-    // Preserve an existing local demo profile.
-    // Supabase profiles already have this marker.
     if (user.workerProfile) return;
 
     let cancelled = false;
@@ -502,6 +518,95 @@ export function AppProvider({ children }) {
       };
     }
   }, []);
+
+  // ===================================================
+  // SAVE CUSTOMER PROFILE - SUPABASE
+  // ===================================================
+
+  const saveUserProfile = useCallback(
+    async (profile) => {
+      if (!user?.id) {
+        return {
+          success: false,
+          message: "Please log in again to save your profile.",
+        };
+      }
+
+      if (!profile) {
+        return {
+          success: false,
+          message: "Invalid profile information.",
+        };
+      }
+
+      try {
+        const {
+          data: { user: authUser },
+          error: authError,
+        } = await supabase.auth.getUser();
+
+        if (authError) throw authError;
+
+        if (!authUser || authUser.id !== user.id) {
+          throw new Error(
+            "Your login session has changed. Please log in again."
+          );
+        }
+
+        const metadata = authUser.user_metadata || {};
+
+        const updatedMetadata = {
+          ...metadata,
+          full_name: String(profile.name || "").trim(),
+          profile_phone: String(profile.phone || "").trim(),
+          profile_email: String(profile.email || "").trim(),
+          profile_dob: profile.dob || "",
+          profile_address: String(profile.address || "").trim(),
+        };
+
+        // Preserve an existing photo unless a new photo is supplied.
+        if (profile.photo !== undefined) {
+          updatedMetadata.profile_photo = profile.photo || "";
+        }
+
+        const { data, error } = await supabase.auth.updateUser({
+          data: updatedMetadata,
+        });
+
+        if (error) throw error;
+
+        const updatedUser = prepareAuthUser(data.user);
+
+        setUser((previousUser) => {
+          if (!previousUser || previousUser.id !== user.id) {
+            return previousUser;
+          }
+
+          return {
+            ...previousUser,
+            ...updatedUser,
+            workerProfile: previousUser.workerProfile,
+          };
+        });
+
+        return {
+          success: true,
+          message: "Your profile has been saved successfully.",
+          user: updatedUser,
+        };
+      } catch (error) {
+        console.error("Customer profile save failed:", error);
+
+        return {
+          success: false,
+          message:
+            error?.message ||
+            "Unable to save your profile. Please try again.",
+        };
+      }
+    },
+    [user]
+  );
 
   // ===================================================
   // SAVE USER AND WORKER PROFILE LOCALLY
@@ -1066,6 +1171,9 @@ export function AppProvider({ children }) {
     loginAccount,
     resetPassword,
     updatePassword,
+
+    // Customer profile persistence
+    saveUserProfile,
 
     mode,
     setMode,
