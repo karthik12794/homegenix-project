@@ -10,7 +10,11 @@ import {
   X,
   ArrowUpRight,
   Sparkles,
+  LogOut,
 } from "lucide-react";
+
+import { useNavigate } from "react-router-dom";
+import { useApp } from "../context/AppContext";
 
 const userLinks = [
   {
@@ -45,7 +49,6 @@ const userLinks = [
   },
 ];
 
-// WORKER MENU - HELP & SUPPORT REMOVED
 const workerLinks = [
   {
     label: "Overview",
@@ -82,6 +85,20 @@ export default function Sidebar({
 }) {
   const links = mode === "worker" ? workerLinks : userLinks;
 
+  const navigate = useNavigate();
+  const { logout } = useApp();
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+      onClose?.();
+      navigate("/", { replace: true });
+    } catch (error) {
+      console.error("Logout failed:", error);
+      alert("Unable to logout. Please try again.");
+    }
+  };
+
   return (
     <>
       <style>{`
@@ -90,18 +107,13 @@ export default function Sidebar({
           top: 102px !important;
           left: 0 !important;
           bottom: 0 !important;
-
           width: 260px !important;
           height: calc(100dvh - 102px) !important;
-
           z-index: 950 !important;
-
           display: flex !important;
           flex-direction: column !important;
           justify-content: space-between !important;
-
           padding: 23px 15px 16px !important;
-
           box-sizing: border-box !important;
           overflow-x: hidden !important;
           overflow-y: auto !important;
@@ -177,17 +189,13 @@ export default function Sidebar({
           width: 35px;
           height: 35px;
           flex-shrink: 0;
-
           display: flex !important;
           align-items: center;
           justify-content: center;
-
           border: 1px solid rgba(145, 180, 225, 0.17);
           border-radius: 10px;
-
           background: rgba(42, 65, 96, 0.55);
           color: #c8ddf5;
-
           cursor: pointer;
           transition: 0.2s ease;
         }
@@ -210,22 +218,16 @@ export default function Sidebar({
           position: relative;
           width: 100%;
           min-height: 66px;
-
           display: flex;
           align-items: center;
           gap: 12px;
-
           padding: 10px 11px;
-
           border: 1px solid transparent;
           border-radius: 13px;
-
           background: transparent;
           color: #a6b8d0;
-
           text-align: left;
           cursor: pointer;
-
           transition:
             background 0.2s ease,
             border-color 0.2s ease,
@@ -247,10 +249,8 @@ export default function Sidebar({
               rgba(53, 133, 219, 0.25),
               rgba(47, 91, 157, 0.12)
             );
-
           border-color: rgba(103, 174, 255, 0.25);
           color: #eaf5ff;
-
           box-shadow:
             inset 3px 0 0 #65b5ff,
             0 7px 20px rgba(0, 0, 0, 0.1);
@@ -260,15 +260,11 @@ export default function Sidebar({
           width: 38px;
           height: 38px;
           flex-shrink: 0;
-
           display: grid;
           place-items: center;
-
           border-radius: 11px;
-
           background: rgba(105, 146, 197, 0.1);
           color: #8daed3;
-
           transition: 0.2s ease;
         }
 
@@ -312,14 +308,53 @@ export default function Sidebar({
           color: #80c4ff;
         }
 
-        .home-sidebar .sidebar-link-number {
-          display: none;
+        /* LOGOUT BUTTON */
+        .home-sidebar .sidebar-logout {
+          width: 100%;
+          min-height: 55px;
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 9px 11px;
+          margin-top: 8px;
+          margin-bottom: 0;
+          border: 1px solid rgba(255, 115, 130, 0.22);
+          border-radius: 12px;
+          background: rgba(180, 55, 75, 0.09);
+          color: #ff9ca8;
+          cursor: pointer;
+          text-align: left;
+          transition: all 0.22s ease;
+        }
+
+        .home-sidebar .sidebar-logout:hover {
+          background: rgba(210, 65, 85, 0.19);
+          border-color: rgba(255, 115, 130, 0.48);
+          color: #ffd0d5;
+          transform: translateX(3px);
+          box-shadow: 0 5px 18px rgba(190, 50, 70, 0.1);
+        }
+
+        .home-sidebar .sidebar-logout-icon {
+          width: 38px;
+          height: 38px;
+          flex-shrink: 0;
+          display: grid;
+          place-items: center;
+          border-radius: 11px;
+          background: rgba(230, 75, 95, 0.13);
+        }
+
+        .home-sidebar .sidebar-logout-text {
+          font-size: 12px;
+          font-weight: 750;
         }
 
         .home-sidebar .sidebar-bottom {
           width: 100%;
           flex-shrink: 0;
-          margin-top: 35px;
+          margin-top: 25px;
         }
 
         .home-sidebar .sidebar-promo {
@@ -327,12 +362,9 @@ export default function Sidebar({
           display: flex;
           align-items: center;
           gap: 11px;
-
           padding: 14px 12px;
-
           border: 1px solid rgba(105, 169, 235, 0.17);
           border-radius: 14px;
-
           background:
             linear-gradient(
               130deg,
@@ -345,10 +377,8 @@ export default function Sidebar({
           width: 35px;
           height: 35px;
           flex-shrink: 0;
-
           display: grid;
           place-items: center;
-
           border-radius: 10px;
           color: #8dcaff;
           background: rgba(74, 150, 229, 0.16);
@@ -388,7 +418,6 @@ export default function Sidebar({
           justify-content: center;
           gap: 8px;
           padding: 15px 4px 2px;
-
           color: #7087a5;
           font-size: 10px;
         }
@@ -405,13 +434,10 @@ export default function Sidebar({
           position: fixed;
           inset: 102px 0 0 0;
           z-index: 940;
-
           width: 100%;
           height: calc(100dvh - 102px);
-
           padding: 0;
           border: 0;
-
           background: rgba(2, 8, 19, 0.65);
           backdrop-filter: blur(4px);
           -webkit-backdrop-filter: blur(4px);
@@ -450,7 +476,6 @@ export default function Sidebar({
         }
       `}</style>
 
-      {/* BACKDROP */}
       {open && (
         <button
           type="button"
@@ -460,7 +485,6 @@ export default function Sidebar({
         />
       )}
 
-      {/* SIDEBAR */}
       <aside
         className={`home-sidebar ${open ? "sidebar-open" : ""}`}
         aria-label="Main navigation"
@@ -523,6 +547,23 @@ export default function Sidebar({
                 </button>
               );
             })}
+
+            {/* LOGOUT - AFTER THE LAST MENU ITEM */}
+            <button
+              type="button"
+              className="sidebar-logout"
+              onClick={handleLogout}
+              aria-label="Logout from HOMEGENIX"
+              tabIndex={open ? 0 : -1}
+            >
+              <span className="sidebar-logout-icon">
+                <LogOut size={18} />
+              </span>
+
+              <span className="sidebar-logout-text">
+                Logout
+              </span>
+            </button>
           </nav>
         </div>
 

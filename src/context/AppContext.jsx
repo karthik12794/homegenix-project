@@ -57,6 +57,31 @@ const preparePhotos = (photos = []) => {
 };
 
 // =====================================================
+// WORKER DATABASE MAPPING
+// =====================================================
+
+const mapDatabaseWorkerProfile = (row) => {
+  if (!row) return null;
+
+  return {
+    id: row.id,
+    userId: row.user_id,
+    name: row.name || "",
+    profession: row.profession || "",
+    experience: row.experience ?? 0,
+    description: row.description || "",
+    location: row.location || "",
+    phone: row.phone || "",
+    photo: row.photo || "",
+    qrImage: row.qr_image || "",
+    available: row.available ?? true,
+    storageSource: "supabase",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+};
+
+// =====================================================
 // SUPABASE USER HELPERS
 // =====================================================
 
@@ -149,7 +174,6 @@ export function AppProvider({ children }) {
   useEffect(() => {
     let mounted = true;
 
-    // Remove old locally stored accounts and plaintext passwords.
     try {
       localStorage.removeItem("homegenix_registered_accounts");
     } catch (error) {
@@ -212,6 +236,62 @@ export function AppProvider({ children }) {
   }, []);
 
   // ===================================================
+  // LOAD SUPABASE WORKER PROFILE AFTER LOGIN
+  // ===================================================
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    // Preserve an existing local demo profile.
+    // Supabase profiles already have this marker.
+    if (user.workerProfile) return;
+
+    let cancelled = false;
+
+    const loadWorkerProfile = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("worker_profiles")
+          .select("*")
+          .eq("user_id", user.id)
+          .maybeSingle();
+
+        if (error) throw error;
+
+        if (!data || cancelled) return;
+
+        const profile = mapDatabaseWorkerProfile(data);
+
+        setUser((previousUser) => {
+          if (
+            !previousUser ||
+            previousUser.id !== user.id ||
+            previousUser.workerProfile
+          ) {
+            return previousUser;
+          }
+
+          return {
+            ...previousUser,
+            workerProfile: profile,
+          };
+        });
+      } catch (error) {
+        console.error(
+          "Unable to load worker profile from Supabase:",
+          error
+        );
+      }
+    };
+
+    loadWorkerProfile();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, user?.workerProfile]);
+
+  // ===================================================
   // ACCOUNT REGISTRATION - SUPABASE
   // ===================================================
 
@@ -248,18 +328,18 @@ export function AppProvider({ children }) {
         },
       });
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       if (data.user && data.session) {
-        setUser(prepareAuthUser(data.user));
+        const loggedInUser = prepareAuthUser(data.user);
+
+        setUser(loggedInUser);
         setMode(null);
 
         return {
           success: true,
           message: "Account created successfully.",
-          user: prepareAuthUser(data.user),
+          user: loggedInUser,
           requiresEmailConfirmation: false,
         };
       }
@@ -317,9 +397,7 @@ export function AppProvider({ children }) {
           password: enteredPassword,
         });
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       const loggedInUser = prepareAuthUser(data.user);
 
@@ -369,9 +447,7 @@ export function AppProvider({ children }) {
           }
         );
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       return {
         success: true,
@@ -409,9 +485,7 @@ export function AppProvider({ children }) {
         password,
       });
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       return {
         success: true,
@@ -430,7 +504,7 @@ export function AppProvider({ children }) {
   }, []);
 
   // ===================================================
-  // SAVE USER AND WORKER PROFILE
+  // SAVE USER AND WORKER PROFILE LOCALLY
   // ===================================================
 
   useEffect(() => {
@@ -473,26 +547,131 @@ export function AppProvider({ children }) {
   }, [favourites]);
 
   // ===================================================
-  // WORKER PROFILE HELPERS
+  // WORKER PROFILE HELPERS - HYBRID STORAGE
   // ===================================================
 
-  const saveWorkerProfile = useCallback((profile) => {
-    if (!profile) return false;
+  const saveWorkerProfile = useCallback(
+    async (profile) => {
+      if (!profile) {
+        return {
+          success: false,
+          message: "Invalid worker profile.",
+        };
+      }
 
-    setUser((previousUser) => {
-      if (!previousUser) return previousUser;
+      if (!user?.id) {
+        return {
+          success: false,
+          message: "Please log in again to save your profile.",
+        };
+      }
 
-      return {
-        ...previousUser,
-        workerProfile: {
-          ...(previousUser.workerProfile || {}),
-          ...profile,
-        },
-      };
-    });
+      try {
+        const currentProfile = user.workerProfile || {};
 
-    return true;
-  }, []);
+        const isSupabaseProfile =
+          profile.storageSource === "supabase" ||
+          currentProfile.storageSource === "supabase";
+
+        const isExistingLocalProfile =
+          !isSupabaseProfile &&
+          Boolean(
+            currentProfile.profession ||
+            currentProfile.name
+          );
+
+        // Existing demo profiles remain local.
+        if (isExistingLocalProfile) {
+          const localProfile = {
+            ...currentProfile,
+            ...profile,
+            storageSource: "local",
+          };
+
+          setUser((previousUser) => {
+            if (
+              !previousUser ||
+              previousUser.id !== user.id
+            ) {
+              return previousUser;
+            }
+
+            return {
+              ...previousUser,
+              workerProfile: localProfile,
+            };
+          });
+
+          return {
+            success: true,
+            profile: localProfile,
+            storage: "local",
+          };
+        }
+
+        // New profiles and existing Supabase profiles.
+        const databaseProfile = {
+          user_id: user.id,
+          name: profile.name,
+          profession: profile.profession,
+          experience: Number(profile.experience) || 0,
+          description: profile.description || "",
+          location: profile.location,
+          phone: profile.phone || "",
+          photo: profile.photo || null,
+          qr_image: profile.qrImage || null,
+          available: profile.available ?? true,
+          updated_at: new Date().toISOString(),
+        };
+
+        const { data, error } = await supabase
+          .from("worker_profiles")
+          .upsert(databaseProfile, {
+            onConflict: "user_id",
+          })
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        const savedProfile = {
+          ...mapDatabaseWorkerProfile(data),
+          completedJobs: profile.completedJobs || 0,
+          rating: profile.rating || "",
+        };
+
+        setUser((previousUser) => {
+          if (
+            !previousUser ||
+            previousUser.id !== user.id
+          ) {
+            return previousUser;
+          }
+
+          return {
+            ...previousUser,
+            workerProfile: savedProfile,
+          };
+        });
+
+        return {
+          success: true,
+          profile: savedProfile,
+          storage: "supabase",
+        };
+      } catch (error) {
+        console.error("Worker profile save failed:", error);
+
+        return {
+          success: false,
+          message:
+            error?.message ||
+            "Unable to save your worker profile. Please try again.",
+        };
+      }
+    },
+    [user]
+  );
 
   const getWorkerProfile = useCallback(() => {
     return user?.workerProfile || null;

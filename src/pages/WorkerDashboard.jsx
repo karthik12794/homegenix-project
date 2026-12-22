@@ -38,6 +38,7 @@ export default function WorkerDashboard() {
   const {
     user,
     setMode,
+    logout,
     bookings,
     acceptBooking,
     updateBooking,
@@ -212,6 +213,17 @@ export default function WorkerDashboard() {
   const switchMode = () => {
     setMode(null);
     navigate("/mode-selection");
+  };
+
+  // LOGOUT
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate("/", { replace: true });
+    } catch (error) {
+      console.error("Logout failed:", error);
+      alert("Unable to logout. Please try again.");
+    }
   };
 
   return (
@@ -783,6 +795,7 @@ export default function WorkerDashboard() {
         onNotificationClick={() => setShowNotifications(true)}
         onMenuClick={() => setSidebarOpen((previous) => !previous)}
         onSwitchMode={switchMode}
+        onLogout={handleLogout}
       />
 
       <Sidebar

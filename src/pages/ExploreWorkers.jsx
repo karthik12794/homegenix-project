@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -11,7 +11,9 @@ import {
 
 import { motion, AnimatePresence } from "framer-motion";
 
-import { workers } from "../data/workers";
+import { workers as demoWorkers } from "../data/workers";
+import { supabase } from "../lib/supabase";
+
 import WorkerCard from "../components/WorkerCard";
 import BookingModal from "../components/BookingModal";
 import LocationFilter from "../components/LocationFilter";
@@ -30,15 +32,126 @@ export default function ExploreWorkers() {
   const [distance, setDistance] = useState("all");
   const [selectedWorker, setSelectedWorker] = useState(null);
 
-  // FILTER AVAILABLE WORKERS
+  const [databaseWorkers, setDatabaseWorkers] = useState([]);
+  const [loadingWorkers, setLoadingWorkers] = useState(true);
+
+  // =====================================================
+  // FETCH NEW WORKER PROFILES FROM SUPABASE
+  // =====================================================
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchDatabaseWorkers = async () => {
+      try {
+        setLoadingWorkers(true);
+
+        const {
+          data: { user: authenticatedUser },
+          error: authError,
+        } = await supabase.auth.getUser();
+
+        if (authError) throw authError;
+
+        if (!authenticatedUser) {
+          setDatabaseWorkers([]);
+          return;
+        }
+
+        const { data, error } = await supabase
+          .from("worker_profiles")
+          .select("*")
+          .order("created_at", { ascending: false });
+
+        if (error) throw error;
+
+        if (cancelled) return;
+
+        const formattedWorkers = (data || []).map((profile) => ({
+          id: profile.id,
+          userId: profile.user_id,
+          name: profile.name || "HOMEGENIX Professional",
+          profession: profile.profession || "Home Service Professional",
+          experience: Number(profile.experience) || 0,
+          description:
+            profile.description ||
+            "Reliable home service professional.",
+          location: profile.location || "Nearby",
+          phone: profile.phone || "",
+          photo: profile.photo || "",
+          qrImage: profile.qr_image || "",
+          available: profile.available ?? true,
+          rating: 0,
+          completedJobs: 0,
+          distance: 0,
+          storageSource: "supabase",
+        }));
+
+        setDatabaseWorkers(formattedWorkers);
+
+        console.log(
+          "Supabase worker profiles loaded:",
+          formattedWorkers
+        );
+      } catch (error) {
+        console.error(
+          "Unable to fetch worker profiles:",
+          error
+        );
+      } finally {
+        if (!cancelled) {
+          setLoadingWorkers(false);
+        }
+      }
+    };
+
+    fetchDatabaseWorkers();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // =====================================================
+  // COMBINE DEMO WORKERS AND DATABASE WORKERS
+  // =====================================================
+
+  const allWorkers = useMemo(() => {
+    const combinedWorkers = [
+      ...demoWorkers,
+      ...databaseWorkers,
+    ];
+
+    // Avoid duplicate database profiles.
+    const uniqueWorkers = new Map();
+
+    combinedWorkers.forEach((worker) => {
+      uniqueWorkers.set(String(worker.id), worker);
+    });
+
+    return Array.from(uniqueWorkers.values());
+  }, [databaseWorkers]);
+
+  // =====================================================
+  // FILTER WORKERS
+  // =====================================================
+
   const filteredWorkers = useMemo(() => {
     const query = search.toLowerCase().trim();
 
-    return workers.filter((worker) => {
+    return allWorkers.filter((worker) => {
+      const name = String(worker.name || "").toLowerCase();
+      const profession = String(
+        worker.profession || ""
+      ).toLowerCase();
+      const location = String(
+        worker.location || ""
+      ).toLowerCase();
+
       const matchesSearch =
-        worker.name.toLowerCase().includes(query) ||
-        worker.profession.toLowerCase().includes(query) ||
-        (worker.location || "").toLowerCase().includes(query);
+        name.includes(query) ||
+        profession.includes(query) ||
+        location.includes(query);
 
       const matchesDistance =
         distance === "all" ||
@@ -50,17 +163,20 @@ export default function ExploreWorkers() {
         worker.available
       );
     });
-  }, [search, distance]);
+  }, [allWorkers, search, distance]);
 
+  // =====================================================
   // CREATE BROADCAST BOOKING
+  // =====================================================
+
   const submitBooking = (data) => {
     if (!selectedWorker) return;
 
     const selectedProfession =
       selectedWorker.profession.trim().toLowerCase();
 
-    // Find every available worker in the selected profession.
-    const matchingWorkers = workers.filter((worker) => {
+    // Include both demo workers and Supabase workers.
+    const matchingWorkers = allWorkers.filter((worker) => {
       return (
         worker.available &&
         worker.profession.trim().toLowerCase() ===
@@ -68,21 +184,15 @@ export default function ExploreWorkers() {
       );
     });
 
-    if (matchingWorkers.length === 0) {
-      return;
-    }
+    if (matchingWorkers.length === 0) return;
 
-    // Do not assign the booking to one worker.
-    // Every matching worker can see and accept this request.
     const bookingData = {
       ...data,
 
       service: selectedWorker.profession,
 
-      customer:
-        user?.name || user?.username || "Customer",
-
-      userId: user?.id || user?.username || null,
+      customer: user?.name || "Customer",
+      userId: user?.id || null,
 
       worker: null,
       workerId: null,
@@ -128,7 +238,6 @@ export default function ExploreWorkers() {
       {/* PAGE HEADING */}
 
       <div className="page-heading">
-
         <span className="eyebrow">
           FIND YOUR PROFESSIONAL
         </span>
@@ -139,7 +248,6 @@ export default function ExploreWorkers() {
           Discover available professionals for your home.
           Find the right expert for your next service.
         </p>
-
       </div>
 
       {/* SEARCH AND FILTER */}
@@ -147,7 +255,6 @@ export default function ExploreWorkers() {
       <div className="explore-toolbar">
 
         <div className="search-box">
-
           <Search size={19} />
 
           <input
@@ -170,7 +277,6 @@ export default function ExploreWorkers() {
               ×
             </button>
           )}
-
         </div>
 
         <LocationFilter
@@ -183,19 +289,17 @@ export default function ExploreWorkers() {
       {/* WORKER COUNT */}
 
       <div className="section-heading">
-
         <div>
-
           <h2>Available Professionals</h2>
 
           <p>
-            {filteredWorkers.length} professionals available
+            {loadingWorkers
+              ? "Loading professionals..."
+              : `${filteredWorkers.length} professionals available`}
           </p>
-
         </div>
 
         <Users size={22} />
-
       </div>
 
       {/* BROADCAST BOOKING EXPLANATION */}
@@ -214,7 +318,20 @@ export default function ExploreWorkers() {
 
       <AnimatePresence mode="wait">
 
-        {filteredWorkers.length > 0 ? (
+        {loadingWorkers ? (
+
+          <motion.div
+            key="loading"
+            className="empty-state"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+          >
+            <Users size={28} />
+            <h3>Loading professionals</h3>
+            <p>Please wait while we find available workers.</p>
+          </motion.div>
+
+        ) : filteredWorkers.length > 0 ? (
 
           <motion.div
             key="workers"
@@ -285,7 +402,6 @@ export default function ExploreWorkers() {
       {/* BOOKING MODAL */}
 
       {selectedWorker && (
-
         <BookingModal
           service={{
             name: selectedWorker.profession,
@@ -293,7 +409,6 @@ export default function ExploreWorkers() {
           onClose={() => setSelectedWorker(null)}
           onSubmit={submitBooking}
         />
-
       )}
 
     </div>
