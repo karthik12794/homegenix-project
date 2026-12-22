@@ -70,6 +70,7 @@ export default function UserDashboard() {
     user,
     setUser,
     setMode,
+    logout,
     bookings,
     addBooking,
     addNotification,
@@ -102,8 +103,6 @@ export default function UserDashboard() {
 
   // =====================================================
   // WORKER DIRECTORY
-  // Combines sample workers with the current user's
-  // saved worker profile.
   // =====================================================
 
   const allWorkers = useMemo(() => {
@@ -390,11 +389,8 @@ export default function UserDashboard() {
 
     const newBooking = {
       ...bookingData,
-
       service: serviceName,
 
-      // All matching available workers can receive
-      // the request. The first acceptance claims it.
       workerId: null,
       worker: null,
 
@@ -471,6 +467,20 @@ export default function UserDashboard() {
   const switchMode = () => {
     setMode(null);
     navigate("/mode-selection");
+  };
+
+  // =====================================================
+  // LOGOUT
+  // =====================================================
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate("/", { replace: true });
+    } catch (error) {
+      console.error("Logout failed:", error);
+      alert("Unable to logout. Please try again.");
+    }
   };
 
   // =====================================================
@@ -872,6 +882,7 @@ export default function UserDashboard() {
         onNotificationClick={() => setShowNotifications(true)}
         onMenuClick={toggleSidebar}
         onSwitchMode={switchMode}
+        onLogout={handleLogout}
       />
 
       {/* SIDEBAR */}

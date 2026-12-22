@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 
@@ -81,12 +81,46 @@ export default function WorkerProfile() {
   const [qrImage, setQrImage] = useState(savedProfile.qrImage || "");
 
   const [saving, setSaving] = useState(false);
+  const [availabilitySaving, setAvailabilitySaving] = useState(false);
+
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfessionInput, setShowProfessionInput] = useState(false);
 
-  const available = savedProfile.available ?? true;
+  const [available, setAvailable] = useState(
+    savedProfile.available ?? true
+  );
+
+  // Keep the form synchronized when a database profile loads.
+  useEffect(() => {
+    if (!savedProfile || Object.keys(savedProfile).length === 0) return;
+
+    setForm({
+      name: savedProfile.name || user?.name || "",
+      profession: savedProfile.profession || "",
+      experience: savedProfile.experience ?? "",
+      description: savedProfile.description || "",
+      location: savedProfile.location || "",
+      phone: savedProfile.phone || user?.phone || "",
+    });
+
+    setPhoto(savedProfile.photo || "");
+    setQrImage(savedProfile.qrImage || "");
+    setAvailable(savedProfile.available ?? true);
+
+    if (
+      savedProfile.profession &&
+      !initialProfessions.includes(savedProfile.profession)
+    ) {
+      setProfessions((previous) =>
+        previous.includes(savedProfile.profession)
+          ? previous
+          : [...previous, savedProfile.profession]
+      );
+    }
+  }, [savedProfile, user?.name, user?.phone]);
 
   const completion = useMemo(() => {
     const fields = [
@@ -178,7 +212,7 @@ export default function WorkerProfile() {
   };
 
   // SAVE WORKER PROFILE
-  const saveWorkerProfile = (event) => {
+  const saveWorkerProfile = async (event) => {
     event.preventDefault();
 
     if (saving) return;
@@ -222,10 +256,11 @@ export default function WorkerProfile() {
 
     setSaving(true);
     setError("");
+    setMessage("");
 
     const workerProfile = {
       ...savedProfile,
-      id: savedProfile.id || user?.id || user?.username,
+      id: savedProfile.id || user?.id,
       name: cleanName,
       profession: form.profession,
       experience,
@@ -237,32 +272,48 @@ export default function WorkerProfile() {
       available,
     };
 
-    const success = persistWorkerProfile(workerProfile);
+    try {
+      const result = await persistWorkerProfile(workerProfile);
 
-    if (!success) {
+      // AppContext returns { success, profile, message }.
+      if (!result?.success) {
+        setError(
+          result?.message ||
+          "Unable to save your worker profile. Please try again."
+        );
+        return;
+      }
+
+      addNotification(
+        "Worker profile updated",
+        "Your HOMEGENIX professional profile has been saved successfully.",
+        "worker"
+      );
+
+      setMessage("Your worker profile was saved successfully.");
+
+      navigate("/worker", { replace: true });
+    } catch (saveError) {
+      console.error("Worker profile save error:", saveError);
+
+      setError(
+        saveError?.message ||
+        "Unable to save your worker profile. Please try again."
+      );
+    } finally {
       setSaving(false);
-      setError("Unable to save profile. Please try again.");
-      return;
     }
-
-    addNotification(
-      "Worker profile updated",
-      "Your HOMEGENIX professional profile has been saved successfully.",
-      "worker"
-    );
-
-    setSaving(false);
-
-    navigate("/worker", { replace: true });
   };
 
   // UPDATE WORKER AVAILABILITY
-  const toggleAvailability = () => {
+  const toggleAvailability = async () => {
+    if (availabilitySaving) return;
+
     const nextAvailability = !available;
 
     const updatedProfile = {
       ...savedProfile,
-      id: savedProfile.id || user?.id || user?.username,
+      id: savedProfile.id || user?.id,
       name: savedProfile.name || user?.name || form.name,
       profession: savedProfile.profession || form.profession,
       experience: savedProfile.experience ?? form.experience,
@@ -274,15 +325,46 @@ export default function WorkerProfile() {
       available: nextAvailability,
     };
 
-    persistWorkerProfile(updatedProfile);
+    setAvailabilitySaving(true);
+    setError("");
+    setMessage("");
 
-    addNotification(
-      "Availability updated",
-      nextAvailability
-        ? "You are now available for service requests."
-        : "You are now unavailable for service requests.",
-      "worker"
-    );
+    try {
+      const result = await persistWorkerProfile(updatedProfile);
+
+      if (!result?.success) {
+        setError(
+          result?.message ||
+          "Unable to update availability. Please try again."
+        );
+        return;
+      }
+
+      setAvailable(nextAvailability);
+
+      addNotification(
+        "Availability updated",
+        nextAvailability
+          ? "You are now available for service requests."
+          : "You are now unavailable for service requests.",
+        "worker"
+      );
+
+      setMessage(
+        nextAvailability
+          ? "You are now available."
+          : "You are now unavailable."
+      );
+    } catch (availabilityError) {
+      console.error("Availability update error:", availabilityError);
+
+      setError(
+        availabilityError?.message ||
+        "Unable to update availability. Please try again."
+      );
+    } finally {
+      setAvailabilitySaving(false);
+    }
   };
 
   const switchMode = () => {
@@ -464,6 +546,11 @@ export default function WorkerProfile() {
           font-weight: 800;
           cursor: pointer;
           padding: 0;
+        }
+
+        .hg-status-toggle:disabled {
+          opacity: .65;
+          cursor: wait;
         }
 
         .hg-status-dot {
@@ -855,6 +942,24 @@ export default function WorkerProfile() {
           background: #edf2f8;
         }
 
+        .hg-profile-dashboard-stat {
+          cursor: pointer;
+          border: 1px solid #b9d8ff;
+          background: linear-gradient(135deg, #edf6ff, #ffffff);
+          font-family: inherit;
+        }
+
+        .hg-profile-dashboard-stat:hover {
+          transform: translateY(-4px);
+          border-color: #438ff0;
+          box-shadow: 0 10px 25px rgba(50,115,200,.15);
+        }
+
+        .hg-profile-dashboard-stat .hg-profile-stat-icon {
+          color: white;
+          background: linear-gradient(135deg, #2588ed, #5869ed);
+        }
+
         @media(max-width:900px) {
           .hg-profile-columns {
             grid-template-columns: 1fr;
@@ -914,23 +1019,6 @@ export default function WorkerProfile() {
             padding: 0 9px;
             font-size: 11px;
           }
-
-          .hg-profile-dashboard-stat {
-  cursor: pointer;
-  border: 1px solid #b9d8ff;
-  background: linear-gradient(135deg, #edf6ff, #ffffff);
-}
-
-.hg-profile-dashboard-stat:hover {
-  transform: translateY(-4px);
-  border-color: #438ff0;
-  box-shadow: 0 10px 25px rgba(50,115,200,.15);
-}
-
-.hg-profile-dashboard-stat .hg-profile-stat-icon {
-  color: white;
-  background: linear-gradient(135deg, #2588ed, #5869ed);
-}
 
           .hg-profile-add-row {
             flex-wrap: wrap;
@@ -1007,85 +1095,89 @@ export default function WorkerProfile() {
                 type="button"
                 className="hg-status-toggle"
                 onClick={toggleAvailability}
+                disabled={availabilitySaving}
               >
                 <span className={`hg-status-dot ${available ? "active" : ""}`} />
-                {available ? "Available" : "Unavailable"}
+                {availabilitySaving
+                  ? "Updating..."
+                  : available
+                    ? "Available"
+                    : "Unavailable"}
                 <ArrowRight size={16} />
               </button>
             </div>
           </div>
         </motion.section>
 
-       {/* STATISTICS */}
-<section className="hg-profile-stats">
-  {[
-    {
-      icon: <BriefcaseBusiness size={20} />,
-      label: "Profession",
-      value: form.profession || "Not selected",
-    },
-    {
-      icon: <Clock3 size={20} />,
-      label: "Experience",
-      value:
-        form.experience === ""
-          ? "Not added"
-          : `${form.experience} years`,
-    },
-    {
-      icon: <Award size={20} />,
-      label: "Completed Jobs",
-      value: savedProfile.completedJobs || 0,
-    },
-    {
-      icon: <Star size={20} />,
-      label: "Rating",
-      value: savedProfile.rating || "New",
-    },
-  ].map((item, index) => (
-    <motion.div
-      key={item.label}
-      className="hg-profile-stat"
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * .07 }}
-    >
-      <div className="hg-profile-stat-icon">
-        {item.icon}
-      </div>
+        {/* STATISTICS */}
+        <section className="hg-profile-stats">
+          {[
+            {
+              icon: <BriefcaseBusiness size={20} />,
+              label: "Profession",
+              value: form.profession || "Not selected",
+            },
+            {
+              icon: <Clock3 size={20} />,
+              label: "Experience",
+              value:
+                form.experience === ""
+                  ? "Not added"
+                  : `${form.experience} years`,
+            },
+            {
+              icon: <Award size={20} />,
+              label: "Completed Jobs",
+              value: savedProfile.completedJobs || 0,
+            },
+            {
+              icon: <Star size={20} />,
+              label: "Rating",
+              value: savedProfile.rating || "New",
+            },
+          ].map((item, index) => (
+            <motion.div
+              key={item.label}
+              className="hg-profile-stat"
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: index * .07 }}
+            >
+              <div className="hg-profile-stat-icon">
+                {item.icon}
+              </div>
 
-      <div>
-        <span>{item.label}</span>
-        <strong>{item.value}</strong>
-      </div>
-    </motion.div>
-  ))}
+              <div>
+                <span>{item.label}</span>
+                <strong>{item.value}</strong>
+              </div>
+            </motion.div>
+          ))}
 
-  {/* BACK TO WORKER DASHBOARD */}
-  <motion.button
-    type="button"
-    className="hg-profile-stat hg-profile-dashboard-stat"
-    onClick={() => navigate("/worker")}
-    whileHover={{ y: -4 }}
-    whileTap={{ scale: .97 }}
-    style={{
-      width: "100%",
-      textAlign: "left",
-      fontFamily: "inherit",
-    }}
-  >
-    <div className="hg-profile-stat-icon">
-      <ArrowRight size={20} />
-    </div>
+          <motion.button
+            type="button"
+            className="hg-profile-stat hg-profile-dashboard-stat"
+            onClick={() => navigate("/worker")}
+            whileHover={{ y: -4 }}
+            whileTap={{ scale: .97 }}
+            style={{
+              width: "100%",
+              textAlign: "left",
+              fontFamily: "inherit",
+            }}
+          >
+            <div className="hg-profile-stat-icon">
+              <ArrowRight size={20} />
+            </div>
 
-    <div>
-      <span>Return to</span>
-      <strong style={{ fontSize: 15 }}>
-        Worker Dashboard
-      </strong>
-    </div>
-  </motion.button>
-</section>
+            <div>
+              <span>Return to</span>
+              <strong style={{ fontSize: 15 }}>
+                Worker Dashboard
+              </strong>
+            </div>
+          </motion.button>
+        </section>
 
         <form onSubmit={saveWorkerProfile}>
           <div className="hg-profile-columns">
@@ -1466,7 +1558,7 @@ export default function WorkerProfile() {
           <motion.button
             type="submit"
             className="hg-profile-save"
-            disabled={saving}
+            disabled={saving || availabilitySaving}
             whileHover={{ scale: 1.01 }}
             whileTap={{ scale: .98 }}
           >
