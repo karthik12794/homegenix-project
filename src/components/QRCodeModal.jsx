@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   X,
@@ -22,9 +22,12 @@ export default function QRCodeModal({
   amount,
   onPaymentDone,
   onClose,
+  onSuccessVideoDone,
 }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
+  const [showSuccessVideo, setShowSuccessVideo] = useState(false);
+  const videoFinishedRef = useRef(false);
 
   const details = useMemo(() => {
     const data = booking || {};
@@ -95,18 +98,22 @@ export default function QRCodeModal({
   };
 
   useEffect(() => {
-    const handleEscape = (event) => {
-      if (event.key === "Escape" && !confirming) {
-        onClose?.();
-      }
-    };
+  const handleEscape = (event) => {
+    if (
+      event.key === "Escape" &&
+      !confirming &&
+      !showSuccessVideo
+    ) {
+      onClose?.();
+    }
+  };
 
-    window.addEventListener("keydown", handleEscape);
+  window.addEventListener("keydown", handleEscape);
 
-    return () => {
-      window.removeEventListener("keydown", handleEscape);
-    };
-  }, [confirming, onClose]);
+  return () => {
+    window.removeEventListener("keydown", handleEscape);
+  };
+}, [confirming, showSuccessVideo, onClose]);
 
   const copyReference = async () => {
     try {
@@ -118,6 +125,13 @@ export default function QRCodeModal({
     }
   };
 
+  const finishSuccessVideo = () => {
+  if (videoFinishedRef.current) return;
+
+  videoFinishedRef.current = true;
+  setShowSuccessVideo(false);
+  onSuccessVideoDone?.();
+};
   const handlePaymentReceived = async () => {
     if (confirming || !onPaymentDone) return;
 
@@ -135,7 +149,9 @@ export default function QRCodeModal({
         return;
       }
 
-      // The parent component handles successful closing.
+      // Start the success video after payment confirmation succeeds.
+videoFinishedRef.current = false;
+setShowSuccessVideo(true);
     } catch (paymentError) {
       console.error("Payment confirmation error:", paymentError);
 
@@ -193,6 +209,63 @@ export default function QRCodeModal({
             >
               <ReceiptText size={27} />
             </motion.div>
+            <AnimatePresence>
+  {showSuccessVideo && (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      style={{
+        position: "fixed",
+        inset: 0,
+        width: "100vw",
+        height: "100dvh",
+        background: "#031b12",
+        zIndex: 11000,
+        overflow: "hidden",
+      }}
+    >
+      <video
+        src="/videos/payment.mp4"
+        autoPlay
+        muted
+        playsInline
+        onEnded={finishSuccessVideo}
+        style={{
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
+          display: "block",
+        }}
+      />
+
+      <button
+        type="button"
+        onClick={finishSuccessVideo}
+        style={{
+          position: "absolute",
+          left: "50%",
+          bottom: "28px",
+          transform: "translateX(-50%)",
+          padding: "12px 34px",
+          border: "1px solid rgba(255,255,255,0.65)",
+          borderRadius: "30px",
+          background: "rgba(0,30,18,0.72)",
+          color: "#ffffff",
+          fontSize: "15px",
+          fontWeight: 700,
+          letterSpacing: "0.5px",
+          cursor: "pointer",
+          backdropFilter: "blur(12px)",
+          boxShadow: "0 5px 25px rgba(0,0,0,0.25)",
+          zIndex: 11001,
+        }}
+      >
+        Skip
+      </button>
+    </motion.div>
+  )}
+</AnimatePresence>
 
             <span className="hg-payment-eyebrow">
               HOMEGENIX PAYMENT SUMMARY

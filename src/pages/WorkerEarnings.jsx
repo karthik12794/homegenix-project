@@ -77,11 +77,7 @@ export default function WorkerEarnings() {
     workerProfile.profession?.trim()
   );
 
-  const workerId =
-    workerProfile.id ||
-    user?.id ||
-    user?.username ||
-    user?.email;
+  const workerId = workerProfile.userId || user?.id || null;
 
   const workerName =
     workerProfile.name?.trim() ||
