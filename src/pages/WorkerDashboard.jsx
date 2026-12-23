@@ -195,7 +195,6 @@ export default function WorkerDashboard() {
         };
       }
 
-      setPaymentBooking(null);
 
       setActionMessage(
         "Payment confirmed successfully. Your job has moved to Completed Jobs."
@@ -1241,17 +1240,18 @@ export default function WorkerDashboard() {
       <AnimatePresence>
         {paymentBooking && (
           <QRCodeModal
-            booking={paymentBooking}
-            workerName={workerName}
-            qrImage={workerProfile.qrImage || ""}
-            amount={Number(paymentBooking.amount || 0)}
-            onPaymentDone={handlePaymentDone}
-            onClose={() => {
-              if (!paymentLoading) {
-                setPaymentBooking(null);
-              }
-            }}
-          />
+  booking={paymentBooking}
+  workerName={workerName}
+  qrImage={workerProfile.qrImage || ""}
+  amount={Number(paymentBooking.amount || 0)}
+  onPaymentDone={handlePaymentDone}
+  onSuccessVideoDone={() => setPaymentBooking(null)}
+  onClose={() => {
+    if (!paymentLoading) {
+      setPaymentBooking(null);
+    }
+  }}
+/>
         )}
       </AnimatePresence>
 
