@@ -28,7 +28,7 @@ import {
   Headset,
 } from "lucide-react";
 
-import { useApp } from "../context/AppContext";
+import { useApp } from "../context/useApp";
 import BookingCard from "../components/BookingCard";
 import WorkerSupportModal from "../components/WorkerSupportModal";
 import QRCodeModal from "../components/QRCodeModal";
@@ -323,51 +323,82 @@ export default function WorkerJobs() {
   // Open the QR payment modal.
   // Do not complete the booking at this stage.
   const markCompleted = (booking) => {
-    if (booking.status !== "SERVICE_STARTED") return;
+  if (
+    booking.status !== "SERVICE_STARTED" &&
+    booking.status !== "IN_PROGRESS"
+  ) {
+    return;
+  }
 
-    setPaymentBooking(booking);
-  };
+  setPaymentBooking(booking);
+};
 
   // Complete the booking only after the worker confirms payment.
   const handlePaymentDone = async () => {
-    if (!paymentBooking || paymentLoading) return;
+  if (!paymentBooking || paymentLoading) {
+    return {
+      success: false,
+      message: "No booking selected for payment confirmation.",
+    };
+  }
 
-    setPaymentLoading(true);
+  setPaymentLoading(true);
 
-    try {
-      if (typeof completeService !== "function") {
-        showMessage(
-          "The booking completion function is unavailable. Please check AppContext."
-        );
-        return;
-      }
+  try {
+    if (typeof completeService !== "function") {
+      const errorMessage =
+        "The booking completion function is unavailable. Please check AppContext.";
 
-      const result = await completeService(paymentBooking.id);
+      showMessage(errorMessage);
 
-      if (!result?.success) {
-        showMessage(
-          result?.message ||
-            "Payment confirmation failed. Please try again."
-        );
-        return;
-      }
-
-      setPaymentBooking(null);
-
-      showMessage(
-        "Payment confirmed successfully. Your job has moved to Completed Jobs."
-      );
-    } catch (error) {
-      console.error("Payment confirmation error:", error);
-
-      showMessage(
-        error?.message ||
-          "Unable to complete the booking. Please try again."
-      );
-    } finally {
-      setPaymentLoading(false);
+      return {
+        success: false,
+        message: errorMessage,
+      };
     }
-  };
+
+    const result = await completeService(paymentBooking.id);
+
+    if (!result?.success) {
+      const errorMessage =
+        result?.message ||
+        "Payment confirmation failed. Please try again.";
+
+      showMessage(errorMessage);
+
+      return {
+        success: false,
+        message: errorMessage,
+      };
+    }
+
+    setPaymentBooking(null);
+
+    showMessage(
+      "Payment confirmed successfully. Your job has moved to Completed Jobs."
+    );
+
+    return {
+      success: true,
+      message: "Payment confirmed successfully.",
+    };
+  } catch (error) {
+    console.error("Payment confirmation error:", error);
+
+    const errorMessage =
+      error?.message ||
+      "Unable to complete the booking. Please try again.";
+
+    showMessage(errorMessage);
+
+    return {
+      success: false,
+      message: errorMessage,
+    };
+  } finally {
+    setPaymentLoading(false);
+  }
+};
 
   const renderActiveActions = (booking) => {
     switch (booking.status) {
@@ -2190,24 +2221,23 @@ export default function WorkerJobs() {
         </AnimatePresence>
 
         {/* PAYMENT QR MODAL */}
-        <AnimatePresence>
-          {paymentBooking && (
-            <QRCodeModal
-              workerName={workerName}
-              qrImage={workerProfile.qrImage || ""}
-              amount={
-                Number(paymentBooking.amount || 0) +
-                Number(paymentBooking.tip || 0)
-              }
-              onPaymentDone={handlePaymentDone}
-              onClose={() => {
-                if (!paymentLoading) {
-                  setPaymentBooking(null);
-                }
-              }}
-            />
-          )}
-        </AnimatePresence>
+        {/* WORKER PAYMENT CONFIRMATION MODAL */}
+<AnimatePresence>
+  {paymentBooking && (
+    <QRCodeModal
+      booking={paymentBooking}
+      workerName={workerName}
+      qrImage={workerProfile.qrImage || ""}
+      amount={Number(paymentBooking.amount || 0)}
+      onPaymentDone={handlePaymentDone}
+      onClose={() => {
+        if (!paymentLoading) {
+          setPaymentBooking(null);
+        }
+      }}
+    />
+  )}
+</AnimatePresence>
       </div>
     </div>
   );

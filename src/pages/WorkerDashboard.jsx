@@ -2,6 +2,7 @@
 import Chatbot from "../components/Chatbot";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { AnimatePresence } from "framer-motion";
 
 import {
   Wallet,
@@ -15,13 +16,14 @@ import {
   Settings,
 } from "lucide-react";
 
-import { useApp } from "../context/AppContext";
+import { useApp } from "../context/useApp";
 import { supabase } from "../lib/supabase";
 
 import Navbar from "../components/Navbar";
 import Sidebar from "../components/Sidebar";
 import BookingCard from "../components/BookingCard";
 import WorkerNotifications from "../components/WorkerNotifications";
+import QRCodeModal from "../components/QRCodeModal";
 
 const ACTIVE_STATUSES = [
   "ACCEPTED",
@@ -44,11 +46,16 @@ export default function WorkerDashboard() {
     bookings,
     acceptBooking,
     updateBooking,
+    completeService,
   } = useApp();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [actionMessage, setActionMessage] = useState("");
+
+  // Payment confirmation state
+  const [paymentBooking, setPaymentBooking] = useState(null);
+  const [paymentLoading, setPaymentLoading] = useState(false);
 
   const workerProfile = user?.workerProfile || {};
 
@@ -65,18 +72,13 @@ export default function WorkerDashboard() {
 
   const profession = workerProfile.profession?.trim() || "";
 
-  // IMPORTANT:
-  // workerProfile.id is the worker_profiles table row ID.
   // workerProfile.userId is the authenticated Supabase user ID.
-  // Bookings are assigned using the authenticated user ID.
   const workerId = workerProfile.userId || user?.id || null;
 
   const available = workerProfile.available !== false;
 
   // =====================================================
   // BOOKING OWNERSHIP
-  // Only bookings assigned to this authenticated worker.
-  // No profession-based or name-based matching.
   // =====================================================
 
   const belongsToWorker = (booking) => {
@@ -89,7 +91,6 @@ export default function WorkerDashboard() {
 
   // =====================================================
   // INCOMING REQUESTS
-  // Only the specifically selected worker receives them.
   // =====================================================
 
   const incomingRequests = useMemo(() => {
@@ -141,8 +142,89 @@ export default function WorkerDashboard() {
   );
 
   // =====================================================
+  // OPEN PAYMENT CONFIRMATION
+  // Only SERVICE_STARTED bookings can be completed.
+  // =====================================================
+
+  const markCompleted = (booking) => {
+    if (booking.status !== "SERVICE_STARTED") return;
+
+    setPaymentBooking(booking);
+  };
+
+  // =====================================================
+  // WORKER PAYMENT RECEIVED
+  // Worker manually confirms that payment was received.
+  // =====================================================
+
+  const handlePaymentDone = async () => {
+    if (!paymentBooking || paymentLoading) {
+      return {
+        success: false,
+        message: "No booking selected for payment confirmation.",
+      };
+    }
+
+    setPaymentLoading(true);
+
+    try {
+      if (typeof completeService !== "function") {
+        const errorMessage =
+          "The booking completion function is unavailable. Please check AppContext.";
+
+        setActionMessage(errorMessage);
+
+        return {
+          success: false,
+          message: errorMessage,
+        };
+      }
+
+      const result = await completeService(paymentBooking.id);
+
+      if (!result?.success) {
+        const errorMessage =
+          result?.message ||
+          "Payment confirmation failed. Please try again.";
+
+        setActionMessage(errorMessage);
+
+        return {
+          success: false,
+          message: errorMessage,
+        };
+      }
+
+      setPaymentBooking(null);
+
+      setActionMessage(
+        "Payment confirmed successfully. Your job has moved to Completed Jobs."
+      );
+
+      return {
+        success: true,
+        message: "Payment confirmed successfully.",
+      };
+    } catch (error) {
+      console.error("HOMEGENIX: Payment confirmation failed:", error);
+
+      const errorMessage =
+        error?.message ||
+        "Unable to complete the booking. Please try again.";
+
+      setActionMessage(errorMessage);
+
+      return {
+        success: false,
+        message: errorMessage,
+      };
+    } finally {
+      setPaymentLoading(false);
+    }
+  };
+
+  // =====================================================
   // ACCEPT REQUEST
-  // Secure Supabase RPC handles the actual database update.
   // =====================================================
 
   const acceptRequest = async (booking) => {
@@ -186,8 +268,6 @@ export default function WorkerDashboard() {
 
       if (error) throw error;
 
-      // Update the local UI after Supabase confirms success.
-      // The database remains the source of truth.
       if (typeof acceptBooking === "function") {
         acceptBooking(booking.id, {
           id: workerId,
@@ -221,7 +301,6 @@ export default function WorkerDashboard() {
 
   // =====================================================
   // REJECT REQUEST
-  // Secure Supabase RPC handles the actual database update.
   // =====================================================
 
   const rejectRequest = async (booking) => {
@@ -881,9 +960,6 @@ export default function WorkerDashboard() {
           } else if (page === "earnings") {
             navigate("/worker/earnings");
           }
-
-          // Help & Support and other unavailable sidebar actions
-          // are intentionally not handled here.
         }}
       />
 
@@ -1063,6 +1139,7 @@ export default function WorkerDashboard() {
           )}
         </section>
 
+        {/* ACTIVE JOBS */}
         <section className="dashboard-section">
           <div className="section-heading">
             <div>
@@ -1082,10 +1159,26 @@ export default function WorkerDashboard() {
           ) : (
             <div className="bookings-list">
               {activeJobs.map((booking) => (
-                <BookingCard
+                <div
+                  className="worker-request-card"
                   key={booking.id}
-                  booking={booking}
-                />
+                >
+                  <BookingCard booking={booking} />
+
+                  {booking.status === "SERVICE_STARTED" && (
+                    <div className="request-actions">
+                      <button
+                        type="button"
+                        className="primary-button"
+                        onClick={() => markCompleted(booking)}
+                        disabled={paymentLoading}
+                      >
+                        <CheckCircle size={17} />
+                        Work Completed
+                      </button>
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           )}
@@ -1108,11 +1201,12 @@ export default function WorkerDashboard() {
           ) : (
             <div className="bookings-list">
               {completedJobs.map((booking) => (
-                <BookingCard
-                  key={booking.id}
-                  booking={booking}
-                />
-              ))}
+  <BookingCard
+    key={booking.id}
+    booking={booking}
+    showRatingAction={false}
+  />
+))}
             </div>
           )}
         </section>
@@ -1142,6 +1236,24 @@ export default function WorkerDashboard() {
           onClose={() => setShowNotifications(false)}
         />
       )}
+
+      {/* PAYMENT CONFIRMATION MODAL */}
+      <AnimatePresence>
+        {paymentBooking && (
+          <QRCodeModal
+            booking={paymentBooking}
+            workerName={workerName}
+            qrImage={workerProfile.qrImage || ""}
+            amount={Number(paymentBooking.amount || 0)}
+            onPaymentDone={handlePaymentDone}
+            onClose={() => {
+              if (!paymentLoading) {
+                setPaymentBooking(null);
+              }
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       <Chatbot />
     </div>

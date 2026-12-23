@@ -13,7 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-import { useApp } from "../context/AppContext";
+import { useApp } from "../context/useApp";
 
 export default function WorkerCard({ worker, onBook }) {
   const { favourites, toggleFavourite } = useApp();
@@ -133,15 +133,24 @@ export default function WorkerCard({ worker, onBook }) {
       </div>
 
       <div className="hg-worker-rating-row">
-        <span className="hg-worker-rating">
-          <Star size={15} fill="currentColor" />
-          {Number(worker.rating || 0).toFixed(1)}
-        </span>
+  <span className="hg-worker-rating">
+    <div className="worker-rating">
+  <Star size={15} fill="currentColor" />
+  <span>{Number(worker.rating || 0).toFixed(1)}</span>
+  <span>
+    ({Number(worker.totalReviews || 0)} reviews)
+  </span>
+</div>
+  </span>
 
-        <span className="hg-worker-jobs">
-          {worker.completedJobs || 0} jobs completed
-        </span>
-      </div>
+  <span className="hg-worker-review-count">
+    ({Number(worker.totalReviews || 0)} reviews)
+  </span>
+
+  <span className="hg-worker-jobs">
+    {worker.completedJobs || 0} jobs completed
+  </span>
+</div>
 
       <p className="hg-worker-description">
         {worker.description ||

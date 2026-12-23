@@ -31,7 +31,7 @@ import {
 
 import { services } from "../data/services";
 import { workers } from "../data/workers";
-import { useApp } from "../context/AppContext";
+import { useApp } from "../context/useApp";
 
 import Navbar from "../components/Navbar";
 import Sidebar from "../components/Sidebar";

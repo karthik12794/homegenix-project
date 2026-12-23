@@ -12,7 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { useApp } from "../context/AppContext";
+import { useApp } from "../context/useApp";
 
 export default function NotificationPanelBase({ onClose, role }) {
   const {
