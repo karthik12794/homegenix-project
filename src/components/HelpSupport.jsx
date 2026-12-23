@@ -11,7 +11,7 @@ import {
   ArrowLeft,
   CheckCircle2
 } from "lucide-react";
-import { useApp } from "../context/AppContext";
+import { useApp } from "../context/useApp";
 
 const SUPPORT_EMAIL = "kandimallakarthik4@gmail.com";
 

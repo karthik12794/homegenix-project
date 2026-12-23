@@ -24,7 +24,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 
-import { useApp } from "../context/AppContext";
+import { useApp } from "../context/useApp";
 
 const getEarning = (booking) =>
   Number(booking.amount || 0) + Number(booking.tip || 0);

@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 
 import SignupModal from "../components/SignupModal";
-import { useApp } from "../context/AppContext";
+import { useApp } from "../context/useApp";
 
 function AuthPage() {
   const navigate = useNavigate();

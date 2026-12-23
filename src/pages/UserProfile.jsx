@@ -18,7 +18,7 @@ import {
   User,
 } from "lucide-react";
 
-import { useApp } from "../context/AppContext";
+import { useApp } from "../context/useApp";
 import { supabase } from "../lib/supabase";
 
 const BUCKET_NAME = "profile-photos";

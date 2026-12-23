@@ -19,7 +19,7 @@ import { supabase } from "../lib/supabase";
 import WorkerCard from "../components/WorkerCard";
 import BookingModal from "../components/BookingModal";
 import LocationFilter from "../components/LocationFilter";
-import { useApp } from "../context/AppContext";
+import { useApp } from "../context/useApp";
 
 export default function ExploreWorkers() {
   const navigate = useNavigate();
@@ -89,10 +89,11 @@ export default function ExploreWorkers() {
 
           available: profile.available ?? true,
 
-          rating: Number(profile.rating) || 0,
-          completedJobs: Number(profile.completed_jobs) || 0,
+rating: Number(profile.rating) || 0,
+totalReviews: Number(profile.total_reviews) || 0,
+completedJobs: Number(profile.completed_jobs) || 0,
 
-          distance: 0,
+distance: 0,
 
           storageSource: "supabase",
         }));

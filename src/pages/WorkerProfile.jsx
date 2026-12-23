@@ -24,7 +24,7 @@ import {
   Star,
 } from "lucide-react";
 
-import { useApp } from "../context/AppContext";
+import { useApp } from "../context/useApp";
 import WorkerNotifications from "../components/WorkerNotifications";
 
 const initialProfessions = [
@@ -50,13 +50,27 @@ export default function WorkerProfile() {
   const navigate = useNavigate();
 
   const {
-    user,
-    saveWorkerProfile: persistWorkerProfile,
-    setMode,
-    addNotification,
-  } = useApp();
+  user,
+  bookings,
+  saveWorkerProfile: persistWorkerProfile,
+  setMode,
+  addNotification,
+} = useApp();
 
   const savedProfile = user?.workerProfile || {};
+
+const workerId = savedProfile.userId || user?.id || null;
+
+const completedJobsCount = useMemo(() => {
+  if (!workerId || !Array.isArray(bookings)) return 0;
+
+  return bookings.filter(
+    (booking) =>
+      Boolean(booking.workerId) &&
+      String(booking.workerId) === String(workerId) &&
+      ["COMPLETED", "CLOSED"].includes(booking.status)
+  ).length;
+}, [bookings, workerId]);
 
   const [professions, setProfessions] = useState(() => {
     const saved = savedProfile.profession;
@@ -1126,10 +1140,10 @@ export default function WorkerProfile() {
                   : `${form.experience} years`,
             },
             {
-              icon: <Award size={20} />,
-              label: "Completed Jobs",
-              value: savedProfile.completedJobs || 0,
-            },
+  icon: <Award size={20} />,
+  label: "Completed Jobs",
+  value: completedJobsCount,
+},
             {
               icon: <Star size={20} />,
               label: "Rating",

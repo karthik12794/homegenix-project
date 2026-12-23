@@ -1,17 +1,16 @@
 import {
-  createContext,
-  useContext,
   useState,
   useEffect,
   useCallback,
   useRef,
 } from "react";
 
+import { AppContext } from "./AppContextValue";
+
 import { supabase } from "../lib/supabase";
 import { bookings as initialBookings } from "../data/bookings";
 import { notifications as initialNotifications } from "../data/notifications";
 
-const AppContext = createContext(null);
 
 const STORAGE_KEYS = {
   user: "homegenix_user",
@@ -90,6 +89,11 @@ const mapDatabaseWorkerProfile = (row) => {
     photo: row.photo || "",
     qrImage: row.qr_image || "",
     available: row.available ?? true,
+
+    // Customer rating information
+    rating: Number(row.rating) || 0,
+    totalReviews: Number(row.total_reviews) || 0,
+
     storageSource: "supabase",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -2180,14 +2184,4 @@ export function AppProvider({ children }) {
       {children}
     </AppContext.Provider>
   );
-}
-
-export function useApp() {
-  const context = useContext(AppContext);
-
-  if (!context) {
-    throw new Error("useApp must be used inside AppProvider");
-  }
-
-  return context;
 }

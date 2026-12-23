@@ -10,7 +10,7 @@ import {
   CheckCircle,
 } from "lucide-react";
 
-import { useApp } from "../context/AppContext";
+import { useApp } from "../context/useApp";
 import BookingCard from "../components/BookingCard";
 
 const CANCELLABLE_STATUSES = [

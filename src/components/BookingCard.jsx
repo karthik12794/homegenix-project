@@ -126,6 +126,8 @@ export default function BookingCard({
   onServiceStarted,
   serviceStartedId,
   onSubmitRating,
+  showRatingAction = true,
+
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -505,7 +507,7 @@ export default function BookingCard({
 
         {/* CUSTOMER RATING */}
 
-        {status === "COMPLETED" && (
+        {showRatingAction && status === "COMPLETED" && (
           <div style={{ marginLeft: "12px" }}>
             {booking.ratingSubmitted ? (
               <div
@@ -849,7 +851,7 @@ export default function BookingCard({
       {/* CUSTOMER RATING MODAL */}
 
       <AnimatePresence>
-        {showRatingModal && (
+        {showRatingModal && showRatingAction && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}

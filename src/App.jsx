@@ -25,7 +25,8 @@ import WorkerEarnings from "./pages/WorkerEarnings";
 import ExploreWorkers from "./pages/ExploreWorkers";
 import NotFound from "./pages/NotFound";
 
-import { AppProvider, useApp } from "./context/AppContext";
+import { AppProvider } from "./context/AppContext";
+import { useApp } from "./context/useApp";
 
 function AppContent() {
   const [showIntro, setShowIntro] = useState(true);
