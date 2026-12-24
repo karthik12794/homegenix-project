@@ -1589,14 +1589,13 @@ const completedJobsCount = useMemo(() => {
       </main>
 
       {/* NOTIFICATION PANEL */}
-      <AnimatePresence>
-        {showNotifications && (
-          <NotificationPanel
-            mode="worker"
-            onClose={() => setShowNotifications(false)}
-          />
-        )}
-      </AnimatePresence>
+     <AnimatePresence>
+  {showNotifications && (
+    <WorkerNotifications
+      onClose={() => setShowNotifications(false)}
+    />
+  )}
+</AnimatePresence>
 
     </div>
   );
