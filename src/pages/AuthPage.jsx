@@ -20,8 +20,13 @@ import { useApp } from "../context/useApp";
 function AuthPage() {
   const navigate = useNavigate();
 
-  const { loginAccount, resetPassword, setMode } = useApp();
-
+  const {
+  loginAccount,
+  loginAdmin,
+  adminLoading,
+  resetPassword,
+  setMode,
+} = useApp();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -179,31 +184,45 @@ function AuthPage() {
   // ADMIN LOGIN
   // =====================================================
 
-  const handleAdminLogin = (event) => {
-    event.preventDefault();
+  const handleAdminLogin = async (event) => {
+  event.preventDefault();
 
-    const newErrors = {};
+  const newErrors = {};
 
-    if (!adminName.trim()) {
-      newErrors.name = "Please enter admin name";
-    }
+  if (!adminName.trim()) {
+    newErrors.name = "Please enter admin name";
+  }
 
-    if (!adminUsername.trim()) {
-      newErrors.username = "Please enter admin username";
-    }
+  if (!adminUsername.trim()) {
+    newErrors.username = "Please enter admin username";
+  }
 
-    if (!adminPassword.trim()) {
-      newErrors.password = "Please enter admin password";
-    }
+  if (!adminPassword.trim()) {
+    newErrors.password = "Please enter admin password";
+  }
 
-    setAdminErrors(newErrors);
+  setAdminErrors(newErrors);
 
-    if (Object.keys(newErrors).length > 0) return;
+  if (Object.keys(newErrors).length > 0) return;
 
-    showNotice(
-      "Admin authentication is not connected yet. Connect the admin backend to enable secure admin access."
-    );
-  };
+  const result = await loginAdmin(
+    adminName,
+    adminUsername,
+    adminPassword
+  );
+
+  if (!result.success) {
+    showNotice(result.message);
+    return;
+  }
+
+  setAdminOpen(false);
+  setAdminName("");
+  setAdminUsername("");
+  setAdminPassword("");
+
+  navigate("/admin");
+};
 
   // =====================================================
   // SIGNUP SUCCESS

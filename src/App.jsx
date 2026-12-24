@@ -24,6 +24,7 @@ import WorkerJobs from "./pages/WorkerJobs";
 import WorkerEarnings from "./pages/WorkerEarnings";
 import ExploreWorkers from "./pages/ExploreWorkers";
 import NotFound from "./pages/NotFound";
+import AdminDashboard from "./pages/AdminDashboard";
 
 import { AppProvider } from "./context/AppContext";
 import { useApp } from "./context/useApp";
@@ -31,7 +32,13 @@ import { useApp } from "./context/useApp";
 function AppContent() {
   const [showIntro, setShowIntro] = useState(true);
 
-  const { user, setMode } = useApp();
+  const {
+  user,
+  setMode,
+  isAdmin,
+  adminLoading,
+  authLoading,
+} = useApp();
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -99,19 +106,31 @@ function AppContent() {
                 path="/"
                 element={<AuthPage />}
               />
+              <Route
+  path="/admin"
+  element={
+    authLoading || adminLoading ? (
+      <div>Verifying admin access...</div>
+    ) : user && isAdmin ? (
+      <AdminDashboard />
+    ) : (
+      <Navigate to="/" replace />
+    )
+  }
+/>
 
               {/* MODE SELECTION */}
               <Route
                 path="/mode-selection"
                 element={
-                  user ? (
-                    <ModeSelection
-                      onSelect={handleModeSelect}
-                    />
-                  ) : (
-                    <Navigate to="/" replace />
-                  )
-                }
+  user && !isAdmin ? (
+    <ModeSelection
+      onSelect={handleModeSelect}
+    />
+  ) : (
+    <Navigate to={isAdmin ? "/admin" : "/"} replace />
+  )
+}
               />
 
               {/* USER DASHBOARD */}

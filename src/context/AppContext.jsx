@@ -228,6 +228,8 @@ const prepareNotifications = (items) => {
 export function AppProvider({ children }) {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+const [adminLoading, setAdminLoading] = useState(false);
 
   const [mode, setMode] = useState(() =>
     readStorage(STORAGE_KEYS.mode, null)
@@ -325,6 +327,44 @@ export function AppProvider({ children }) {
       subscription.unsubscribe();
     };
   }, [setBookingsSafe]);
+    // ===================================================
+// VERIFY ADMIN SESSION
+// ===================================================
+
+useEffect(() => {
+  let cancelled = false;
+
+  const verifyAdminSession = async () => {
+    if (!user?.id) {
+      setIsAdmin(false);
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase.rpc(
+        "homegenix_is_admin"
+      );
+
+      if (error) throw error;
+
+      if (!cancelled) {
+        setIsAdmin(data === true);
+      }
+    } catch (error) {
+      console.error("Admin session verification failed:", error);
+
+      if (!cancelled) {
+        setIsAdmin(false);
+      }
+    }
+  };
+
+  verifyAdminSession();
+
+  return () => {
+    cancelled = true;
+  };
+}, [user?.id]);
 
   // ===================================================
   // LOAD WORKER PROFILE
@@ -752,6 +792,98 @@ export function AppProvider({ children }) {
       };
     }
   }, []);
+  // ===================================================
+// ADMIN LOGIN
+// ===================================================
+
+const loginAdmin = useCallback(
+  async (adminName, username, password) => {
+    const adminEmail = String(
+      import.meta.env.VITE_HOMEGENIX_ADMIN_EMAIL || ""
+    )
+      .trim()
+      .toLowerCase();
+
+    const enteredName = String(adminName || "").trim();
+    const enteredUsername = String(username || "").trim();
+    const enteredPassword = String(password || "");
+
+    if (
+      !adminEmail ||
+      !enteredName ||
+      !enteredUsername ||
+      !enteredPassword
+    ) {
+      return {
+        success: false,
+        message: "Please fill in all admin login details.",
+      };
+    }
+
+    setAdminLoading(true);
+
+    try {
+      const { data, error } =
+        await supabase.auth.signInWithPassword({
+          email: adminEmail,
+          password: enteredPassword,
+        });
+
+      if (error) throw error;
+
+      const { data: verified, error: verifyError } =
+        await supabase.rpc(
+          "homegenix_verify_admin_identity",
+          {
+            p_admin_name: enteredName,
+            p_username: enteredUsername,
+          }
+        );
+
+      if (verifyError) throw verifyError;
+
+      if (verified !== true) {
+        await supabase.auth.signOut();
+        setUser(null);
+        setIsAdmin(false);
+
+        return {
+          success: false,
+          message: "Admin details are incorrect or access is inactive.",
+        };
+      }
+
+      const loggedInUser = prepareAuthUser(data.user);
+
+      setUser(loggedInUser);
+      setIsAdmin(true);
+      setMode(null);
+
+      return {
+        success: true,
+        message: "Admin login successful.",
+        user: loggedInUser,
+      };
+    } catch (error) {
+      console.error("Admin login failed:", error);
+
+      await supabase.auth.signOut();
+      setUser(null);
+      setIsAdmin(false);
+
+      return {
+        success: false,
+        message:
+          error?.message === "Invalid login credentials"
+            ? "Invalid admin password."
+            : error?.message || "Unable to log in as admin.",
+      };
+    } finally {
+      setAdminLoading(false);
+    }
+  },
+  []
+);
 
   // ===================================================
   // FORGOT PASSWORD
@@ -2118,10 +2250,14 @@ export function AppProvider({ children }) {
   // CONTEXT VALUE
   // ===================================================
 
-  const value = {
-    user,
-    setUser,
-    authLoading,
+ const value = {
+  user,
+  setUser,
+  authLoading,
+
+  isAdmin,
+  adminLoading,
+  loginAdmin,
 
     registerAccount,
     loginAccount,
