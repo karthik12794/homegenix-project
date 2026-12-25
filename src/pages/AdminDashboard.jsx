@@ -1,13 +1,18 @@
 
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 
 const NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: "⌂" },
   { id: "users", label: "Users Monitoring", icon: "♙" },
   { id: "workers", label: "Workers Monitoring", icon: "⚒" },
   { id: "bookings", label: "Bookings Monitoring", icon: "▤" },
+  { id: "payments", label: "Payment Monitoring", icon: "₹" },
   { id: "reviews", label: "Reviews Monitoring", icon: "★" },
+  { id: "reports", label: "Reports & Export", icon: "⇩" },
 ];
 
 const formatDate = (value, includeTime = false) => {
@@ -27,6 +32,17 @@ const formatDate = (value, includeTime = false) => {
 
 const money = (value) =>
   `₹${Number(value || 0).toLocaleString("en-IN")}`;
+const reportButtonStyle = {
+  border: "1px solid #dce7f8",
+  background: "linear-gradient(135deg, #f4f8ff, #eaf1ff)",
+  color: "#2459b8",
+  padding: "13px 17px",
+  borderRadius: 11,
+  fontSize: 12,
+  fontWeight: 800,
+  cursor: "pointer",
+  transition: "all 0.2s ease",
+};
 
 function StatusBadge({ value }) {
   const status = String(value || "UNKNOWN").toUpperCase();
@@ -115,7 +131,15 @@ function EmptyMessage({ text }) {
 }
 
 export default function AdminDashboard() {
+  const navigate = useNavigate();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const [activeSection, setActiveSection] = useState("overview");
+  const [reportMonth, setReportMonth] = useState(() => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+});
+
 
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -140,6 +164,23 @@ export default function AdminDashboard() {
   const [reviewsLoading, setReviewsLoading] = useState(true);
   const [reviewsError, setReviewsError] = useState("");
   const [reviewSearch, setReviewSearch] = useState("");
+
+  const handleAdminLogout = async () => {
+    if (loggingOut) return;
+
+    setLoggingOut(true);
+    setLogoutError("");
+
+    try {
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) throw signOutError;
+      navigate("/", { replace: true });
+    } catch (err) {
+      console.error("Admin logout error:", err);
+      setLogoutError(err.message || "Unable to log out. Please try again.");
+      setLoggingOut(false);
+    }
+  };
 
   // Load overview
   useEffect(() => {
@@ -350,6 +391,225 @@ export default function AdminDashboard() {
   );
 
   const recentBookings = dashboardData?.recent_bookings || [];
+  // Payment Monitoring calculations
+const paymentSummary = useMemo(() => {
+  const paidBookings = bookings.filter(
+    (booking) => String(booking.payment_status || "").toUpperCase() === "PAID"
+  );
+
+  const unpaidBookings = bookings.filter(
+    (booking) => String(booking.payment_status || "").toUpperCase() === "UNPAID"
+  );
+
+  const completedUnpaid = bookings.filter(
+    (booking) =>
+      String(booking.status || "").toUpperCase() === "COMPLETED" &&
+      String(booking.payment_status || "").toUpperCase() !== "PAID"
+  );
+
+  const getTotal = (items) =>
+    items.reduce(
+      (sum, booking) =>
+        sum + Number(booking.amount || 0) + Number(booking.tip || 0),
+      0
+    );
+
+  return {
+    paidCount: paidBookings.length,
+    unpaidCount: unpaidBookings.length,
+    paidTotal: getTotal(paidBookings),
+    unpaidTotal: getTotal(unpaidBookings),
+    paidServiceAmount: paidBookings.reduce(
+      (sum, booking) => sum + Number(booking.amount || 0),
+      0
+    ),
+    paidTips: paidBookings.reduce(
+      (sum, booking) => sum + Number(booking.tip || 0),
+      0
+    ),
+    completedUnpaid: completedUnpaid.length,
+  };
+}, [bookings]);
+
+const paymentBookings = useMemo(
+  () =>
+    bookings.filter((booking) =>
+      ["PAID", "UNPAID"].includes(
+        String(booking.payment_status || "").toUpperCase()
+      )
+    ),
+  [bookings]
+);
+// Premium PDF Export
+const exportPDF = (reportTitle, filename, rows, metadata = {}) => {
+  const exportRows = Array.isArray(rows) ? rows : [];
+
+  const doc = new jsPDF({
+    orientation: "landscape",
+    unit: "mm",
+    format: "a4",
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  const formatHeader = (key) =>
+    String(key)
+      .replace(/_/g, " ")
+      .replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+  const formatValue = (key, value) => {
+    if (value === null || value === undefined || value === "") {
+      return "—";
+    }
+
+    if (typeof value === "object") {
+      return JSON.stringify(value);
+    }
+
+    if (
+      typeof value === "string" &&
+      (key.endsWith("_at") || key === "preferred_date")
+    ) {
+      const date = new Date(value);
+
+      if (!Number.isNaN(date.getTime())) {
+        return date.toLocaleString("en-IN");
+      }
+    }
+
+    return String(value);
+  };
+
+  const columns = exportRows.length > 0 ? Object.keys(exportRows[0]) : [];
+
+  const tableBody = exportRows.map((row) =>
+    columns.map((column) => formatValue(column, row[column]))
+  );
+
+  if (exportRows.length > 0 && columns.length > 0) {
+    autoTable(doc, {
+    head: [columns.map(formatHeader)],
+    body: tableBody,
+    startY: 43,
+    margin: {
+      top: 43,
+      right: 10,
+      bottom: 17,
+      left: 10,
+    },
+    theme: "grid",
+
+    styles: {
+      font: "helvetica",
+      fontSize: 7,
+      cellPadding: 2.5,
+      textColor: [42, 55, 78],
+      lineColor: [225, 233, 244],
+      lineWidth: 0.15,
+      overflow: "linebreak",
+      valign: "middle",
+    },
+
+    headStyles: {
+      fillColor: [24, 48, 85],
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+      fontSize: 7,
+      cellPadding: 3,
+    },
+
+    alternateRowStyles: {
+      fillColor: [244, 248, 253],
+    },
+
+    tableLineColor: [225, 233, 244],
+    tableLineWidth: 0.15,
+
+    willDrawPage: () => {
+      // Subtle HOMEGENIX watermark
+      doc.setTextColor(241, 245, 250);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(43);
+
+      doc.text("HOMEGENIX", pageWidth / 2, pageHeight / 2, {
+        align: "center",
+        angle: 25,
+      });
+
+      // Header background
+      doc.setFillColor(20, 39, 72);
+      doc.rect(0, 0, pageWidth, 34, "F");
+
+      // Brand heading
+      doc.setTextColor(255, 255, 255);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(19);
+      doc.text("HOMEGENIX", 12, 14);
+
+      // Report title
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      doc.text(reportTitle, 12, 22);
+
+      // Report details
+      doc.setFontSize(7.5);
+      doc.setTextColor(210, 224, 245);
+
+      const subtitle = metadata.subtitle || "Administrative Report";
+      const period = metadata.period || "All available records";
+
+      doc.text(subtitle, 12, 28);
+      doc.text(`Period: ${period}`, pageWidth - 12, 22, {
+        align: "right",
+      });
+
+      doc.text(
+        `Generated: ${new Date().toLocaleString("en-IN")}`,
+        pageWidth - 12,
+        28,
+        { align: "right" }
+      );
+    },
+
+    didDrawPage: () => {
+      // Footer
+      doc.setDrawColor(220, 229, 241);
+      doc.line(10, pageHeight - 12, pageWidth - 10, pageHeight - 12);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7);
+      doc.setTextColor(115, 130, 151);
+
+      doc.text("HOMEGENIX | Confidential Administrative Report", 10, pageHeight - 7);
+    },
+    });
+  } else {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(11);
+    doc.setTextColor(105, 120, 142);
+    doc.text("No records are available for the selected report period.", 14, 55);
+  }
+
+  // Add page numbers after all pages have been generated
+  const totalPages = doc.internal.getNumberOfPages();
+
+  for (let page = 1; page <= totalPages; page++) {
+    doc.setPage(page);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7);
+    doc.setTextColor(75, 91, 115);
+
+    doc.text(
+      `Page ${page} of ${totalPages}`,
+      pageWidth - 10,
+      pageHeight - 7,
+      { align: "right" }
+    );
+  }
+
+  doc.save(filename);
+};
 
   if (loading) {
     return (
@@ -508,6 +768,44 @@ export default function AdminDashboard() {
           color: #7c8ca5;
           line-height: 1.6;
           margin: 0;
+        }
+
+        .admin-logout-button {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
+          margin-top: 13px;
+          padding: 12px 14px;
+          border: 1px solid #f1d7dc;
+          border-radius: 11px;
+          background: #fff7f8;
+          color: #c34455;
+          font: inherit;
+          font-size: 12px;
+          font-weight: 800;
+          cursor: pointer;
+          transition: background .2s ease, border-color .2s ease, transform .2s ease;
+        }
+
+        .admin-logout-button:hover:not(:disabled) {
+          background: #ffedf0;
+          border-color: #eab8c1;
+          transform: translateY(-1px);
+        }
+
+        .admin-logout-button:disabled {
+          opacity: .65;
+          cursor: wait;
+        }
+
+        .admin-logout-error {
+          margin: 9px 2px 0;
+          color: #b83d48;
+          font-size: 10px;
+          line-height: 1.5;
+          overflow-wrap: anywhere;
         }
 
         .admin-main {
@@ -1190,6 +1488,17 @@ export default function AdminDashboard() {
             <strong>◈ Secure Admin Area</strong>
             <p>Monitoring access is restricted to authorized HOMEGENIX administrators.</p>
           </div>
+
+          <button
+            type="button"
+            className="admin-logout-button"
+            onClick={handleAdminLogout}
+            disabled={loggingOut}
+          >
+            <span aria-hidden="true">↪</span>
+            {loggingOut ? "Signing out..." : "Logout"}
+          </button>
+          {logoutError && <p className="admin-logout-error">{logoutError}</p>}
         </div>
       </aside>
 
@@ -1605,7 +1914,193 @@ export default function AdminDashboard() {
             </section>
           </>
         )}
+        {/* PAYMENT MONITORING */}
+        {activeSection === "payments" && (
+          <>
+            <SectionHeader
+              eyebrow="FINANCIAL MONITORING"
+              title="Payment Monitoring"
+              description="Track customer payments, recorded worker earnings and payment status."
+              count={paymentBookings.length}
+            />
 
+            {bookingsLoading ? (
+              <LoadingMessage text="Loading payment records..." />
+            ) : bookingsError ? (
+              <ErrorMessage message={bookingsError} />
+            ) : (
+              <>
+                <div className="admin-summary-grid">
+                  <SummaryCard
+                    icon="₹"
+                    label="Total Paid"
+                    value={money(paymentSummary.paidTotal)}
+                    description={`${paymentSummary.paidCount} paid bookings`}
+                  />
+
+                  <SummaryCard
+                    icon="◷"
+                    label="Total Unpaid"
+                    value={money(paymentSummary.unpaidTotal)}
+                    description={`${paymentSummary.unpaidCount} unpaid bookings`}
+                  />
+
+                  <SummaryCard
+                    icon="↗"
+                    label="Service Amount"
+                    value={money(paymentSummary.paidServiceAmount)}
+                    description="From paid bookings"
+                  />
+
+                  <SummaryCard
+                    icon="＋"
+                    label="Tips Received"
+                    value={money(paymentSummary.paidTips)}
+                    description="Tips in paid bookings"
+                  />
+                </div>
+
+                <section className="admin-panel">
+                  <div className="panel-heading">
+                    <h3>Payment Status Alerts</h3>
+                    <span>
+                      {paymentSummary.completedUnpaid} alerts
+                    </span>
+                  </div>
+
+                  {paymentSummary.completedUnpaid > 0 ? (
+                    <div
+                      style={{
+                        padding: "15px 18px",
+                        borderRadius: 12,
+                        background: "#fff5ed",
+                        border: "1px solid #ffd9bd",
+                        color: "#a64b16",
+                        fontSize: 13,
+                        lineHeight: 1.6,
+                      }}
+                    >
+                      <strong>
+                        Attention: {paymentSummary.completedUnpaid} completed
+                        booking(s) are not marked as paid.
+                      </strong>
+                      <p style={{ margin: "5px 0 0" }}>
+                        Please review these records and verify their payment
+                        status.
+                      </p>
+                    </div>
+                  ) : (
+                    <EmptyMessage text="No completed bookings with an unpaid payment status." />
+                  )}
+                </section>
+
+                <section className="admin-panel">
+                  <div className="panel-heading">
+                    <h3>Customer Payments & Worker Earnings</h3>
+                    <span>
+                      {paymentBookings.length} payment records
+                    </span>
+                  </div>
+
+                  {paymentBookings.length === 0 ? (
+                    <EmptyMessage text="No paid or unpaid payment records are available." />
+                  ) : (
+                    <div className="admin-table-wrap">
+                      <table
+                        className="admin-table"
+                        style={{ minWidth: 1100 }}
+                      >
+                        <thead>
+                          <tr>
+                            <th>Booking Reference</th>
+                            <th>Customer</th>
+                            <th>Worker</th>
+                            <th>Service</th>
+                            <th>Service Amount</th>
+                            <th>Tip</th>
+                            <th>Total Payment</th>
+                            <th>Payment Status</th>
+                            <th>Booking Status</th>
+                          </tr>
+                        </thead>
+
+                        <tbody>
+                          {paymentBookings.map((booking) => (
+                            <tr key={booking.booking_id}>
+                              <td className="admin-booking-code">
+                                {booking.booking_code || booking.booking_id}
+                              </td>
+
+                              <td className="table-primary">
+                                {booking.customer_name || "—"}
+                              </td>
+
+                              <td>
+                                {booking.worker_name || "Not assigned"}
+                              </td>
+
+                              <td>{booking.service || "—"}</td>
+
+                              <td>{money(booking.amount)}</td>
+
+                              <td>{money(booking.tip)}</td>
+
+                              <td className="table-primary">
+                                {money(
+                                  Number(booking.amount || 0) +
+                                  Number(booking.tip || 0)
+                                )}
+                              </td>
+
+                              <td>
+                                <StatusBadge
+                                  value={booking.payment_status}
+                                />
+                              </td>
+
+                              <td>
+                                <StatusBadge value={booking.status} />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+
+                <section className="admin-panel">
+                  <div className="panel-heading">
+                    <h3>Recorded Worker Earnings</h3>
+                    <span>Paid bookings only</span>
+                  </div>
+
+                  <p
+                    style={{
+                      color: "#64748b",
+                      fontSize: 12,
+                      lineHeight: 1.6,
+                      margin: "0 0 15px",
+                    }}
+                  >
+                    This amount represents the service amounts and tips from
+                    bookings marked as paid after worker confirmation. It does
+                    not represent a separate HOMEGENIX bank payout.
+                  </p>
+
+                  <div className="admin-summary-grid">
+                    <SummaryCard
+                      icon="₹"
+                      label="Recorded Earnings"
+                      value={money(paymentSummary.paidTotal)}
+                      description="Service amount + tips"
+                    />
+                  </div>
+                </section>
+              </>
+            )}
+          </>
+        )}
         {/* REVIEWS */}
         {activeSection === "reviews" && (
           <>
@@ -1681,6 +2176,366 @@ export default function AdminDashboard() {
             </section>
           </>
         )}
+
+        {/* REPORTS & EXPORT */}
+        {activeSection === "reports" && (
+          <>
+            <SectionHeader
+              eyebrow="PLATFORM ANALYTICS"
+              title="Reports & Export"
+              description="Generate monthly activity reports and export actual HOMEGENIX records."
+            />
+
+            {/* MONTH SELECTOR */}
+            <section className="admin-panel">
+              <div className="panel-heading">
+                <h3>Monthly Report</h3>
+                <span>Choose reporting month</span>
+              </div>
+
+              <div style={{ maxWidth: 280 }}>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: "#64748b",
+                    marginBottom: 8,
+                  }}
+                >
+                  Select Month
+                </label>
+
+                <input
+                  type="month"
+                  value={reportMonth}
+                  onChange={(e) => setReportMonth(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "12px",
+                    border: "1px solid #dce5f1",
+                    borderRadius: 10,
+                    color: "#18263d",
+                    fontSize: 13,
+                    outline: "none",
+                    background: "#fff",
+                  }}
+                />
+              </div>
+            </section>
+
+            {/* MONTHLY DATA */}
+            {(() => {
+              const isInSelectedMonth = (dateValue) => {
+                if (!dateValue || !reportMonth) return false;
+
+                const date = new Date(dateValue);
+
+                if (Number.isNaN(date.getTime())) return false;
+
+                const month =
+                  `${date.getFullYear()}-${String(
+                    date.getMonth() + 1
+                  ).padStart(2, "0")}`;
+
+                return month === reportMonth;
+              };
+
+              const monthlyBookings = bookings.filter((booking) =>
+                isInSelectedMonth(booking.created_at)
+              );
+
+              const monthlyReviews = reviews.filter((review) =>
+                isInSelectedMonth(review.created_at)
+              );
+
+              const monthlyUsers = users.filter((user) =>
+                isInSelectedMonth(user.created_at)
+              );
+
+              const monthlyWorkers = workers.filter((worker) =>
+                isInSelectedMonth(worker.created_at)
+              );
+
+              const monthlyPaidBookings = monthlyBookings.filter(
+                (booking) =>
+                  String(booking.payment_status || "").toUpperCase() === "PAID"
+              );
+
+              const monthlyPaidAmount = monthlyPaidBookings.reduce(
+                (sum, booking) =>
+                  sum +
+                  Number(booking.amount || 0) +
+                  Number(booking.tip || 0),
+                0
+              );
+
+              const monthlyAverageRating =
+                monthlyReviews.length > 0
+                  ? (
+                      monthlyReviews.reduce(
+                        (sum, review) => sum + Number(review.rating || 0),
+                        0
+                      ) / monthlyReviews.length
+                    ).toFixed(1)
+                  : "0.0";
+
+              return (
+                <>
+                  <div className="admin-summary-grid">
+                    <SummaryCard
+                      icon="▤"
+                      label="Monthly Bookings"
+                      value={monthlyBookings.length}
+                      description="Bookings created this month"
+                    />
+
+                    <SummaryCard
+                      icon="₹"
+                      label="Paid Amount"
+                      value={money(monthlyPaidAmount)}
+                      description="Paid bookings including tips"
+                    />
+
+                    <SummaryCard
+                      icon="♙"
+                      label="New Users"
+                      value={monthlyUsers.length}
+                      description="Users registered this month"
+                    />
+
+                    <SummaryCard
+                      icon="⚒"
+                      label="New Workers"
+                      value={monthlyWorkers.length}
+                      description="Workers registered this month"
+                    />
+
+                    <SummaryCard
+                      icon="★"
+                      label="New Reviews"
+                      value={monthlyReviews.length}
+                      description="Reviews submitted this month"
+                    />
+
+                    <SummaryCard
+                      icon="✦"
+                      label="Average Rating"
+                      value={`${monthlyAverageRating} / 5`}
+                      description="Monthly customer rating"
+                    />
+                  </div>
+
+                  {/* MONTHLY REPORT EXPORT */}
+                  <section className="admin-panel">
+                    <div className="panel-heading">
+                      <h3>Monthly Data Export</h3>
+                      <span>{reportMonth}</span>
+                    </div>
+
+                    <p
+                      style={{
+                        color: "#64748b",
+                        fontSize: 12,
+                        lineHeight: 1.6,
+                        marginBottom: 18,
+                      }}
+                    >
+                      Export the records created during the selected month.
+                    </p>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: 12,
+                      }}
+                    >
+                      <button
+                        onClick={() =>
+                          exportPDF(
+                            "Monthly Users Report",
+                            `HOMEGENIX_Users_${reportMonth}.pdf`,
+                            monthlyUsers,
+                            {
+                              subtitle: "Monthly customer registrations",
+                              period: reportMonth,
+                            }
+                          )
+                        }
+                        style={reportButtonStyle}
+                      >
+                        ↓ Monthly Users ({monthlyUsers.length})
+                      </button>
+
+                      <button
+                        onClick={() =>
+                          exportPDF(
+                            "Monthly Workers Report",
+                            `HOMEGENIX_Workers_${reportMonth}.pdf`,
+                            monthlyWorkers,
+                            {
+                              subtitle: "Monthly worker registrations",
+                              period: reportMonth,
+                            }
+                          )
+                        }
+                        style={reportButtonStyle}
+                      >
+                        ↓ Monthly Workers ({monthlyWorkers.length})
+                      </button>
+
+                      <button
+                        onClick={() =>
+                          exportPDF(
+                            "Monthly Bookings Report",
+                            `HOMEGENIX_Bookings_${reportMonth}.pdf`,
+                            monthlyBookings,
+                            {
+                              subtitle: "Bookings created during the selected month",
+                              period: reportMonth,
+                            }
+                          )
+                        }
+                        style={reportButtonStyle}
+                      >
+                        ↓ Monthly Bookings ({monthlyBookings.length})
+                      </button>
+
+                      <button
+                        onClick={() =>
+                          exportPDF(
+                            "Monthly Reviews Report",
+                            `HOMEGENIX_Reviews_${reportMonth}.pdf`,
+                            monthlyReviews,
+                            {
+                              subtitle: "Customer reviews submitted during the selected month",
+                              period: reportMonth,
+                            }
+                          )
+                        }
+                        style={reportButtonStyle}
+                      >
+                        ↓ Monthly Reviews ({monthlyReviews.length})
+                      </button>
+
+                      <button
+                        onClick={() =>
+                          exportPDF(
+                            "Monthly Payments Report",
+                            `HOMEGENIX_Payments_${reportMonth}.pdf`,
+                            monthlyPaidBookings,
+                            {
+                              subtitle: `Paid bookings · Total received ${money(monthlyPaidAmount)}`,
+                              period: reportMonth,
+                            }
+                          )
+                        }
+                        style={reportButtonStyle}
+                      >
+                        ↓ Monthly Payments ({monthlyPaidBookings.length})
+                      </button>
+                    </div>
+                  </section>
+                </>
+              );
+            })()}
+
+            {/* FULL DATA EXPORT */}
+            <section className="admin-panel">
+              <div className="panel-heading">
+                <h3>Complete Platform Data</h3>
+                <span>All available records</span>
+              </div>
+
+              <p
+                style={{
+                  color: "#64748b",
+                  fontSize: 12,
+                  lineHeight: 1.6,
+                  marginBottom: 18,
+                }}
+              >
+                Download complete records from the existing Supabase
+                admin data sources as professionally formatted PDF reports.
+              </p>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+                  gap: 14,
+                }}
+              >
+                <button
+                  onClick={() =>
+                    exportPDF("Complete Users Report", "HOMEGENIX_All_Users.pdf", users, {
+                      subtitle: "All registered customer accounts",
+                      period: "All available records",
+                    })
+                  }
+                  style={reportButtonStyle}
+                >
+                  ↓ Export Users ({users.length})
+                </button>
+
+                <button
+                  onClick={() =>
+                    exportPDF("Complete Workers Report", "HOMEGENIX_All_Workers.pdf", workers, {
+                      subtitle: "All registered service professionals",
+                      period: "All available records",
+                    })
+                  }
+                  style={reportButtonStyle}
+                >
+                  ↓ Export Workers ({workers.length})
+                </button>
+
+                <button
+                  onClick={() =>
+                    exportPDF("Complete Bookings Report", "HOMEGENIX_All_Bookings.pdf", bookings, {
+                      subtitle: "All platform booking records",
+                      period: "All available records",
+                    })
+                  }
+                  style={reportButtonStyle}
+                >
+                  ↓ Export Bookings ({bookings.length})
+                </button>
+
+                <button
+                  onClick={() =>
+                    exportPDF("Complete Reviews Report", "HOMEGENIX_All_Reviews.pdf", reviews, {
+                      subtitle: "All customer-submitted reviews",
+                      period: "All available records",
+                    })
+                  }
+                  style={reportButtonStyle}
+                >
+                  ↓ Export Reviews ({reviews.length})
+                </button>
+
+                <button
+                  onClick={() =>
+                    exportPDF(
+                      "Complete Payments Report",
+                      "HOMEGENIX_All_Payments.pdf",
+                      paymentBookings,
+                      {
+                        subtitle: "All bookings with recorded PAID or UNPAID payment status",
+                        period: "All available records",
+                      }
+                    )
+                  }
+                  style={reportButtonStyle}
+                >
+                  ↓ Export Payments ({paymentBookings.length})
+                </button>
+              </div>
+            </section>
+          </>
+        )}
+
 
         <footer
           style={{
