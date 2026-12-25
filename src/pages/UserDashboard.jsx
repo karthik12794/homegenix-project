@@ -21,8 +21,6 @@ import {
   X,
   Phone,
   CheckCircle2,
-  Mail,
-  Send,
   RotateCcw,
   SlidersHorizontal,
   Award,
@@ -40,6 +38,7 @@ import LocationFilter from "../components/LocationFilter";
 import BookingModal from "../components/BookingModal";
 import ProfileModal from "../components/ProfileModal";
 import UserNotifications from "../components/UserNotifications";
+import HelpSupport from "../components/HelpSupport";
 
 const PAGE_SIZE = 8;
 const SIDEBAR_WIDTH = 250;
@@ -101,10 +100,7 @@ export default function UserDashboard() {
   const [showProfile, setShowProfile] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  const [supportMessage, setSupportMessage] = useState("");
-  const [supportSubject, setSupportSubject] = useState("General enquiry");
-
+  const [showHelpSupport, setShowHelpSupport] = useState(false);
   const allWorkers = useMemo(() => {
     const directory = [...workers];
     const ownProfile = user?.workerProfile;
@@ -531,27 +527,6 @@ export default function UserDashboard() {
       alert("Unable to logout. Please try again.");
     }
   };
-
-  const sendSupportEmail = (event) => {
-    event.preventDefault();
-
-    if (!supportMessage.trim()) {
-      alert("Please describe your issue before sending.");
-      return;
-    }
-
-    const subject = encodeURIComponent(`HOMEGENIX Support - ${supportSubject}`);
-
-    const body = encodeURIComponent(
-      `Customer: ${user?.name || user?.username || "Customer"}\n` +
-      `Email/Username: ${user?.email || user?.username || "Not provided"}\n\n` +
-      `Issue details:\n${supportMessage}`
-    );
-
-    window.location.href =
-      `mailto:kandimallakarthik4@gmail.com?subject=${subject}&body=${body}`;
-  };
-
   const handleSidebarNavigation = (page) => {
     closeSidebar();
 
@@ -559,7 +534,7 @@ export default function UserDashboard() {
       goHome();
       navigate("/user");
     } else if (page === "support") {
-      setCurrentView("support");
+      setShowHelpSupport(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } else if (page === "profile") {
       navigate("/user/profile");
@@ -860,12 +835,12 @@ export default function UserDashboard() {
       <Sidebar
         mode="user"
         activePage={
-          currentView === "support"
-            ? "support"
-            : currentView === "home"
-              ? "dashboard"
-              : "workers"
-        }
+  showHelpSupport
+    ? "support"
+    : currentView === "home"
+      ? "dashboard"
+      : "workers"
+}
         open={sidebarOpen}
         onClose={closeSidebar}
         onNavigate={handleSidebarNavigation}
@@ -1295,70 +1270,6 @@ export default function UserDashboard() {
               )}
             </motion.div>
           )}
-
-          {currentView === "support" && (
-            <motion.div
-              key="support"
-              className="hg-view-page hg-support-page"
-              initial={{ opacity: 0, y: 25 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, x: -30 }}
-            >
-              <button type="button" className="hg-back-button" onClick={goHome}>
-                <ArrowLeft size={19} />
-                Back to Dashboard
-              </button>
-
-              <div className="hg-support-card">
-                <div className="hg-support-icon">
-                  <Mail size={30} />
-                </div>
-
-                <span className="hg-section-eyebrow">WE ARE HERE TO HELP</span>
-                <h1>Help & Support</h1>
-
-                <p>
-                  Tell us about your problem or question.
-                  Our support team can receive your message by email.
-                </p>
-
-                <form onSubmit={sendSupportEmail}>
-                  <label>Subject</label>
-                  <select
-                    value={supportSubject}
-                    onChange={(event) => setSupportSubject(event.target.value)}
-                  >
-                    <option>General enquiry</option>
-                    <option>Booking issue</option>
-                    <option>Payment issue</option>
-                    <option>Employee issue</option>
-                    <option>Account issue</option>
-                    <option>Technical problem</option>
-                  </select>
-
-                  <label>Describe your issue</label>
-                  <textarea
-                    rows={6}
-                    value={supportMessage}
-                    onChange={(event) => setSupportMessage(event.target.value)}
-                    placeholder="Explain what happened and how we can help..."
-                    required
-                  />
-
-                  <button type="submit">
-                    <Send size={17} />
-                    Send Support Email
-                  </button>
-                </form>
-
-                <div className="hg-support-contact">
-                  <Mail size={17} />
-                  <span>Support email:</span>
-                  <strong>kandimallakarthik4@gmail.com</strong>
-                </div>
-              </div>
-            </motion.div>
-          )}
         </AnimatePresence>
       </main>
 
@@ -1496,9 +1407,15 @@ export default function UserDashboard() {
         />
       )}
 
-      {showNotifications && (
+           {showNotifications && (
         <UserNotifications onClose={() => setShowNotifications(false)} />
       )}
+
+      <HelpSupport
+        isOpen={showHelpSupport}
+        onClose={() => setShowHelpSupport(false)}
+        role="user"
+      />
 
       <Chatbot />
     </div>

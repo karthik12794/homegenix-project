@@ -3,8 +3,8 @@ import {
   useEffect,
   useCallback,
   useRef,
+  useContext,
 } from "react";
-
 import { AppContext } from "./AppContextValue";
 
 import { supabase } from "../lib/supabase";
@@ -24,6 +24,18 @@ const STORAGE_KEYS = {
 const PHOTO_BUCKET = "booking-photos";
 const MAX_PHOTOS = 5;
 const MAX_PHOTO_SIZE = 5 * 1024 * 1024;
+
+// HOMEGENIX SUPPORT STORAGE
+const SUPPORT_BUCKET = "support-attachments";
+const SUPPORT_MAX_PHOTOS = 3;
+const SUPPORT_MAX_PHOTO_SIZE = 50 * 1024;
+
+const SUPPORT_ALLOWED_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+];
+
 
 const readStorage = (key, fallback) => {
   try {
@@ -555,6 +567,398 @@ useEffect(() => {
       return [];
     }
   }, [user?.id]);
+
+  // ===================================================
+  // HOMEGENIX SUPPORT: LOAD CONVERSATION MESSAGES
+  // ===================================================
+
+  const getSupportMessages = useCallback(
+    async (ticketId) => {
+      if (!user?.id || !ticketId) {
+        return {
+          success: false,
+          messages: [],
+          message: "Please log in again.",
+        };
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from("support_messages")
+          .select("*")
+          .eq("ticket_id", ticketId)
+          .order("created_at", { ascending: true });
+
+        if (error) throw error;
+
+        const messages = await Promise.all(
+          (data || []).map(async (item) => {
+            const attachments = await Promise.all(
+              (Array.isArray(item.attachments)
+                ? item.attachments
+                : []
+              ).map(async (attachment) => {
+                const { data: urlData, error: urlError } =
+                  await supabase.storage
+                    .from(SUPPORT_BUCKET)
+                    .createSignedUrl(attachment.path, 60 * 60);
+
+                if (urlError) {
+                  console.error(
+                    "Support attachment URL failed:",
+                    urlError
+                  );
+                }
+
+                return {
+                  ...attachment,
+                  url: urlData?.signedUrl || null,
+                };
+              })
+            );
+
+            return {
+              ...item,
+              attachments,
+            };
+          })
+        );
+
+        return {
+          success: true,
+          messages,
+        };
+      } catch (error) {
+        console.error("Support messages loading failed:", error);
+
+        return {
+          success: false,
+          messages: [],
+          message:
+            error?.message || "Unable to load support messages.",
+        };
+      }
+    },
+    [user?.id]
+  );
+
+  // ===================================================
+  // HOMEGENIX SUPPORT: LOAD TICKETS
+  // ===================================================
+
+  const refreshSupportTickets = useCallback(async () => {
+    if (!user?.id) return [];
+
+    try {
+      const { data, error } = await supabase
+        .from("support_tickets")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      const tickets = await Promise.all(
+        (data || []).map(async (ticket) => {
+          const result = await getSupportMessages(ticket.id);
+
+          return {
+            ...ticket,
+            messages: result.success ? result.messages : [],
+          };
+        })
+      );
+
+      return tickets;
+    } catch (error) {
+      console.error("Support tickets loading failed:", error);
+      return [];
+    }
+  }, [user?.id, getSupportMessages]);
+
+  // ===================================================
+  // HOMEGENIX SUPPORT: SEND MESSAGE WITH PHOTOS
+  // ===================================================
+
+  const sendSupportMessage = useCallback(
+    async (ticketId, message, photos = [], role = "user") => {
+      const uploadedPaths = [];
+
+      try {
+        if (!user?.id || !ticketId) {
+          throw new Error("Please log in again.");
+        }
+
+        const messageText = String(message || "").trim();
+
+        if (!messageText) {
+          throw new Error("Please enter your message.");
+        }
+
+        const selectedPhotos = Array.isArray(photos)
+          ? photos
+          : [];
+
+        if (selectedPhotos.length > SUPPORT_MAX_PHOTOS) {
+          throw new Error("You can upload a maximum of 3 photos.");
+        }
+
+        const files = selectedPhotos.map(getPhotoFile);
+
+        if (files.some((file) => !file)) {
+          throw new Error(
+            "One or more photos are unavailable. Please select them again."
+          );
+        }
+
+        for (const file of files) {
+          if (!SUPPORT_ALLOWED_TYPES.includes(file.type)) {
+            throw new Error(
+              "Only JPEG, PNG and WebP photos are allowed."
+            );
+          }
+
+          if (file.size > SUPPORT_MAX_PHOTO_SIZE) {
+            throw new Error(
+              "Each support photo must be 50 KB or smaller."
+            );
+          }
+        }
+
+        const { data: ticket, error: ticketError } =
+          await supabase
+            .from("support_tickets")
+            .select("id, owner_id, owner_role")
+            .eq("id", ticketId)
+            .single();
+
+        if (ticketError) throw ticketError;
+
+        const senderRole = isAdmin ? "admin" : role;
+
+        if (
+          !isAdmin &&
+          (
+            !["user", "worker"].includes(senderRole) ||
+            ticket.owner_id !== user.id ||
+            ticket.owner_role !== senderRole
+          )
+        ) {
+          throw new Error(
+            "You do not have permission to reply to this ticket."
+          );
+        }
+
+        const messageId = createId();
+
+        const attachments = [];
+
+        for (let index = 0; index < files.length; index += 1) {
+          const file = files[index];
+
+          const safeName = file.name
+            .replace(/[^a-zA-Z0-9._-]/g, "_")
+            .slice(-80);
+
+          const fileName = `${index + 1}-${safeName || "photo"}`;
+
+          const path = `${ticket.owner_id}/${ticketId}/${messageId}/${fileName}`;
+
+          const { error: uploadError } = await supabase.storage
+            .from(SUPPORT_BUCKET)
+            .upload(path, file, {
+              cacheControl: "3600",
+              upsert: false,
+              contentType: file.type,
+            });
+
+          if (uploadError) throw uploadError;
+
+          uploadedPaths.push(path);
+
+          attachments.push({
+            path,
+            name: file.name,
+            type: file.type,
+            size: file.size,
+          });
+        }
+
+        const { data, error } = await supabase
+          .from("support_messages")
+          .insert({
+            id: messageId,
+            ticket_id: ticketId,
+            sender_id: user.id,
+            sender_role: senderRole,
+            message: messageText,
+            attachments,
+          })
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        if (isAdmin) {
+          await supabase
+            .from("support_tickets")
+            .update({
+              status: "in_progress",
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", ticketId);
+        }
+
+        return {
+          success: true,
+          message: "Support message sent successfully.",
+          data,
+        };
+      } catch (error) {
+        console.error("Support message sending failed:", error);
+
+        if (uploadedPaths.length > 0) {
+          const { error: cleanupError } = await supabase.storage
+            .from(SUPPORT_BUCKET)
+            .remove(uploadedPaths);
+
+          if (cleanupError) {
+            console.error(
+              "Support photo cleanup failed:",
+              cleanupError
+            );
+          }
+        }
+
+        return {
+          success: false,
+          message:
+            error?.message || "Unable to send your support message.",
+        };
+      }
+    },
+    [user?.id, isAdmin]
+  );
+
+  // ===================================================
+  // HOMEGENIX SUPPORT: CREATE TICKET
+  // ===================================================
+
+  const createSupportTicket = useCallback(
+    async (subject, message, photos = [], role = "user") => {
+      try {
+        if (!user?.id || isAdmin) {
+          throw new Error(
+            "Please log in with a customer or worker account."
+          );
+        }
+
+        if (!["user", "worker"].includes(role)) {
+          throw new Error("Invalid support account type.");
+        }
+
+        const ticketSubject = String(subject || "").trim();
+        const messageText = String(message || "").trim();
+
+        if (!ticketSubject || !messageText) {
+          throw new Error("Please enter a subject and message.");
+        }
+
+        const { data: ticket, error } = await supabase
+          .from("support_tickets")
+          .insert({
+            owner_id: user.id,
+            owner_role: role,
+            subject: ticketSubject,
+            status: "open",
+          })
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        const result = await sendSupportMessage(
+          ticket.id,
+          messageText,
+          photos,
+          role
+        );
+
+        if (!result.success) {
+          throw new Error(result.message);
+        }
+
+        return {
+          success: true,
+          message: "Your support query has been submitted.",
+          ticket,
+        };
+      } catch (error) {
+        console.error("Support ticket creation failed:", error);
+
+        return {
+          success: false,
+          message:
+            error?.message || "Unable to submit your support query.",
+        };
+      }
+    },
+    [user?.id, isAdmin, sendSupportMessage]
+  );
+
+  // ===================================================
+  // HOMEGENIX SUPPORT: UPDATE TICKET STATUS (ADMIN)
+  // ===================================================
+
+  const updateSupportTicketStatus = useCallback(
+    async (ticketId, status) => {
+      const allowedStatuses = [
+        "open",
+        "in_progress",
+        "resolved",
+        "closed",
+      ];
+
+      if (!user?.id || !isAdmin) {
+        return {
+          success: false,
+          message: "Admin access required.",
+        };
+      }
+
+      if (!allowedStatuses.includes(status)) {
+        return {
+          success: false,
+          message: "Invalid support ticket status.",
+        };
+      }
+
+      try {
+        const { error } = await supabase
+          .from("support_tickets")
+          .update({
+            status,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", ticketId);
+
+        if (error) throw error;
+
+        return {
+          success: true,
+          message: "Support ticket status updated.",
+        };
+      } catch (error) {
+        console.error("Support status update failed:", error);
+
+        return {
+          success: false,
+          message:
+            error?.message || "Unable to update ticket status.",
+        };
+      }
+    },
+    [user?.id, isAdmin]
+  );
 
   // ===================================================
   // LOAD ACCOUNT DATA AFTER LOGIN
@@ -2298,6 +2702,13 @@ const loginAdmin = useCallback(
     getNotifications,
     refreshNotifications,
 
+    // Support system
+    createSupportTicket,
+    refreshSupportTickets,
+    getSupportMessages,
+    sendSupportMessage,
+    updateSupportTicketStatus,
+
     userNotifications,
     workerNotifications,
 
@@ -2321,3 +2732,4 @@ const loginAdmin = useCallback(
     </AppContext.Provider>
   );
 }
+export const useApp = () => useContext(AppContext);
