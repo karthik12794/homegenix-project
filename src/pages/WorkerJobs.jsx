@@ -30,7 +30,7 @@ import {
 
 import { useApp } from "../context/useApp";
 import BookingCard from "../components/BookingCard";
-import WorkerSupportModal from "../components/WorkerSupportModal";
+import HelpSupport from "../components/HelpSupport";
 import QRCodeModal from "../components/QRCodeModal";
 
 const ACTIVE_STATUSES = [
@@ -2212,13 +2212,11 @@ export default function WorkerJobs() {
         </div>
 
         {/* WORKER HELP & SUPPORT POPUP */}
-        <AnimatePresence>
-          {showWorkerSupport && (
-            <WorkerSupportModal
-              onClose={() => setShowWorkerSupport(false)}
-            />
-          )}
-        </AnimatePresence>
+        <HelpSupport
+  isOpen={showWorkerSupport}
+  onClose={() => setShowWorkerSupport(false)}
+  role="worker"
+/>
 
         {/* PAYMENT QR MODAL */}
         {/* WORKER PAYMENT CONFIRMATION MODAL */}

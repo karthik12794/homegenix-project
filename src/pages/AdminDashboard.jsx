@@ -1,9 +1,9 @@
-
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import AdminQueries from "../components/AdminQueries";
 
 const NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: "⌂" },
@@ -12,6 +12,7 @@ const NAV_ITEMS = [
   { id: "bookings", label: "Bookings Monitoring", icon: "▤" },
   { id: "payments", label: "Payment Monitoring", icon: "₹" },
   { id: "reviews", label: "Reviews Monitoring", icon: "★" },
+  { id: "queries", label: "Queries", icon: "✉" },
   { id: "reports", label: "Reports & Export", icon: "⇩" },
 ];
 
@@ -2176,6 +2177,9 @@ const exportPDF = (reportTitle, filename, rows, metadata = {}) => {
             </section>
           </>
         )}
+
+        {/* USER AND WORKER SUPPORT QUERIES */}
+        {activeSection === "queries" && <AdminQueries />}
 
         {/* REPORTS & EXPORT */}
         {activeSection === "reports" && (
